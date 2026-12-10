@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>hypnotik</title>
+
+<link rel="icon" type="image/png" href="/favicon/favicon-96x96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg" />
+<link rel="shortcut icon" href="/favicon/favicon.ico" />
+<link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-title" content="hypnotik" />
+<link rel="manifest" href="/favicon/site.webmanifest" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,300;1,400;1,500;1,600&display=swap">
+<style>
+/* Layout : écran unique, caméra fixe sur l'Axe. Le monde vient de partout et de très loin, puis s'enroule en spirale vers le cœur noir, que l'on traverse... */
+:root{
+  /* ===== RÉGLAGES ===== */
+  --vide:#000312;                          /* couleur du fond : pique un bleu de ton visuel */
+  --fond-voyage:url('bg_ext.jpg');      /* visuel pendant le voyage (sans la sphère) ; none = couleur seule */
+  --fond-final:url('bg_int.jpg');              /* visuel qui apparaît dans le cercle, puis en grand */
+  /* graisse des textes (phrases du voyage et phrase finale) */
+  --graisse:400;                           /* 300 = fin (comme avant), 400 = un poil plus gras, 500 = medium, 600 = gras */
+  /* …hypnotik… (en haut) et …écouter… / …silence… (en bas) */
+  --hud-taille:17px;
+  --hud-lettres:-.047em;                   /* resserré comme les phrases ; .42em = l'ancien très espacé */
+  --hud-couleur:#3f4f80;                   /* au départ : à peine visible */
+  --hud-eveil:#8fb0e8;                     /* dès le premier pas (ou le son allumé) */
+  --hud-survol:1.5;                        /* au survol : 1 = rien, 1.2 = un tout petit peu plus lumineux */
+  /* phrases du voyage */
+  --phrase-interligne:.92;                 /* espace entre 2 lignes : 1.25 = normal, .9 = serré */
+  --phrase-lettres:-.025em;                /* espace entre les lettres : 0 = normal, .05em = aéré, -.03em = resserré */
+  /* phrase finale */
+  --final-interligne:1;
+  --final-lettres:-.02em;                  /* toujours avec une unité (em ou px) */
+  --final-decalage:2px;                    /* pousse la phrase finale : 4px = à droite, -4px = à gauche */
+  --final-taille:57px;     /* taille de la phrase finale : soit fixe (30px), soit clamp(mini, % de l'écran, maxi) ; exemple : clamp(22px,3vw,34px)*/
+  /* le texte qui défile au final (son contenu est dans texte-defile.js) */
+  --defile-taille:19px;                    /* taille ; si une ligne est trop longue pour l'écran, tout le bloc rapetisse un peu */
+  --defile-interligne:1.4;
+  --defile-lettres:-.02em;
+  --defile-fondu:30%;                      /* hauteur des fondus en haut et en bas de la zone */
+  /* le fond suit le regard (parallaxe) */
+  --fond-suivi:.6;                         /* 1 = exactement comme les formes, .6 = un peu moins, 0 = fond immobile */
+  /* ombre sous les textes (en em : elle suit la taille du texte) */
+  --ombre-couleur:rgba(2,10,34,.99);
+  --ombre-x:0em;
+  --ombre-y:0.022em;
+  --ombre-flou:0.08em;
+  /* halo bleu autour des textes (garde toujours l'unité em, même pour 0 : 0em) */
+  --halo-couleur:rgba(95,184,255,1.4);
+  --halo-flou:.099em;                       /* 0em = pas de halo, .08em = fin, .2em = large */
+  /* iris blur : net au centre, flou vers les bords (formes + phrases du voyage ; pas le titre ni les boutons) */
+  --iris-flou:4px;                        /* force du flou sur les bords : 0 = pas de flou */
+  --iris-net:70%;                          /* jusqu'où c'est net, depuis le centre (100% = l'ellipse qui touche les bords de l'écran) */
+  --iris-fin:100%;                         /* où le flou est complet */
+  /* aberration chromatique : le rouge et le bleu s'écartent un peu vers les bords (formes seulement) */
+  --aberration:3px;                      /* écart au bord de l'écran : 0px = aucune, 1px = fine, 3px = marquée */
+  --coeur:#e8f4ff;
+  --discret:#3f4f80;
+  --phrase:"Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  color-scheme:dark;
+}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--vide);color:var(--coeur);overscroll-behavior:none}
+body{font-family:var(--phrase);touch-action:none}
+/* TRANSPARENCE : le canvas est posé en « écran » (screen) : son noir devient transparent, sa lumière s'ajoute au fond. */
+.ecran{position:fixed;inset:0;background:var(--vide)}
+/* le fond est un peu plus grand que l'écran (marge calculée par le script) : il peut glisser avec le regard */
+.fond{position:absolute;inset:0;background:var(--fond-voyage) center / cover no-repeat;will-change:transform}
+/* LA PORTE : le grand visuel, découpé par le cercle final ; on le traverse et il prend tout l'écran */
+.porte{position:absolute;inset:0;visibility:hidden;opacity:0}
+.porte-img{position:absolute;inset:0;background:var(--vide) var(--fond-final) center / cover no-repeat;will-change:transform}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:default;mix-blend-mode:screen}
+/* le halo passe devant l'ombre (avant, l'ombre le recouvrait), en deux couches pour qu'il se voie vraiment */
+.ombre{text-shadow:0 0 var(--halo-flou) var(--halo-couleur), 0 0 calc(var(--halo-flou) * 3) var(--halo-couleur),
+  var(--ombre-x) var(--ombre-y) var(--ombre-flou) var(--ombre-couleur)}
+/* phrases du voyage : le style ci-dessous (.phrases p) est lu par le script, qui dessine chaque phrase
+   une fois, à plusieurs tailles, puis l'affiche dans deux calques (net au centre, flou vers les bords) */
+.phrases{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.phrases .couche{position:absolute;inset:0;width:100%;height:100%;display:block}
+.phrases .source{visibility:hidden}
+/* mode léger (téléphone, tablette modeste) : pas d'iris sur les phrases, un seul calque, sans masque */
+.leger .phrases .flou{display:none}
+.leger .phrases .net{-webkit-mask-image:none;mask-image:none}
+.phrases .flou{filter:blur(var(--iris-flou));
+  -webkit-mask-image:radial-gradient(ellipse closest-side at 50% 50%, transparent var(--iris-net), #000 var(--iris-fin));
+          mask-image:radial-gradient(ellipse closest-side at 50% 50%, transparent var(--iris-net), #000 var(--iris-fin))}
+.phrases .net{
+  -webkit-mask-image:radial-gradient(ellipse closest-side at 50% 50%, #000 var(--iris-net), transparent var(--iris-fin));
+          mask-image:radial-gradient(ellipse closest-side at 50% 50%, #000 var(--iris-net), transparent var(--iris-fin))}
+.phrases p{position:absolute;left:0;top:0;margin:0;white-space:pre;text-align:center;
+  font-style:italic;font-weight:var(--graisse);font-size:100px;line-height:var(--phrase-interligne);letter-spacing:var(--phrase-lettres);color:#eef6ff}
+.hud{position:absolute;inset:0;pointer-events:none;
+  padding-block:calc(20px + env(safe-area-inset-top,0px)) calc(26px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px, env(safe-area-inset-left,0px));
+  padding-right:max(16px, env(safe-area-inset-right,0px));
+  display:grid;grid-template-rows:auto 1fr auto;text-align:center}
+/* …hypnotik… en haut (écrire), …écouter… / …silence… en bas : même taille, même espacement, même vie.
+   À peine visibles au départ ; dès le premier pas, ils s'éclairent ; au survol, un tout petit peu plus. */
+.marque{justify-self:center;pointer-events:auto;font-family:var(--phrase);font-style:italic;font-weight:var(--graisse);
+  font-size:var(--hud-taille);letter-spacing:var(--hud-lettres);color:var(--hud-couleur);text-decoration:none;
+  background:none;border:0;margin:0;padding:6px 8px;cursor:pointer;transition:color .8s, filter .4s}
+.hud.eveil .marque{color:var(--hud-eveil)}
+.marque:hover{filter:brightness(var(--hud-survol))}
+.marque:focus-visible{outline:1px solid var(--hud-eveil);outline-offset:4px}
+/* la fée : à la souris, la flèche disparaît, une petite sphère de lumière la remplace et sème des paillettes.
+   (seulement quand l'animation tourne et avec une vraie souris : au doigt ou sans WebGL, la flèche normale reste) */
+.paillettes{pointer-events:none}
+/* le prologue : l'écran s'ouvre comme un œil sur le Flux (le script règle son ouverture) */
+.paupiere{position:absolute;inset:0;pointer-events:none;display:none}
+.fee, .fee *{cursor:none !important}
+/* le final : le battement du Soleil CentrAL, ses cercles de fumée, le tourbillon et le texte qui défile */
+.souffle{pointer-events:none}
+.fumee{pointer-events:none;mix-blend-mode:soft-light}   /* la fumée teinte le fond (lumière douce) au lieu de l'éclaircir : elle reste bleue jusqu'au bout */
+.defile{position:absolute;left:0;right:0;top:0;height:0;overflow:hidden;pointer-events:none;opacity:0;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--defile-fondu),#000 calc(100% - var(--defile-fondu)),transparent 100%);
+          mask-image:linear-gradient(to bottom,transparent 0,#000 var(--defile-fondu),#000 calc(100% - var(--defile-fondu)),transparent 100%)}
+.defile-texte{position:absolute;left:50%;top:0;width:max-content;margin:0;text-align:center;white-space:pre;
+  font-style:italic;font-weight:var(--graisse);font-size:var(--defile-taille);line-height:var(--defile-interligne);
+  letter-spacing:var(--defile-lettres);color:var(--coeur);will-change:transform}
+.defile-texte.etroit{white-space:pre-wrap;text-wrap:balance}
+.aspir{position:absolute;left:0;top:0;width:0;height:0;display:none;background:none;border:0;padding:0;margin:0;
+  cursor:pointer;pointer-events:auto;border-radius:50%;-webkit-tap-highlight-color:transparent}
+.aspir.lecture{border-radius:0}
+.aspir:focus-visible{outline:1px solid var(--hud-eveil);outline-offset:4px}
+.audela{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;
+  padding-left:max(16px, env(safe-area-inset-left,0px));padding-right:max(16px, env(safe-area-inset-right,0px))}
+.audela p{margin:0;text-align:center;font-style:italic;font-weight:var(--graisse);font-size:var(--final-taille);line-height:var(--final-interligne);letter-spacing:var(--final-lettres);color:var(--coeur);text-wrap:balance;transform:translateX(var(--final-decalage))}
+</style>
+</head>
+<body>
+
+<div class="ecran">
+  <div class="fond" id="fond"></div>
+  <div class="porte" id="porte"><div class="porte-img" id="porteImg"></div></div>
+  <canvas id="c" aria-label="...on explique pas la foudre à ceux qui ont peur de la pluie..."></canvas>
+  <div class="phrases"><canvas class="couche flou" id="phrasesFlou"></canvas><canvas class="couche net" id="phrasesNet"></canvas><div class="source" id="phrasesSource"></div></div>
+  <div class="paupiere" id="paupiere"></div>
+  <canvas class="fumee" id="fumee" width="1" height="1"></canvas>
+  <canvas class="souffle" id="souffle" width="1" height="1"></canvas>
+  <div class="audela" id="audela"><p class="ombre">…l'Homme Nouveau devient...<br>...le fil d'or de sa propre instruction…<br>…l'épée n'est plus une arme, c'est l'Axe…</p></div>
+  <div class="defile" id="defile"><p class="defile-texte ombre" id="defileTexte"></p></div>
+  <button class="aspir" id="aspir" type="button" aria-label="lire le texte" aria-pressed="false"></button>
+  <div class="hud" id="hud">
+    <button class="nom marque" id="ecrire" type="button" aria-label="écrire à hypnotik">…hypnotik…</button>
+    <div></div>
+    <button class="son marque" id="son" type="button" aria-pressed="false">…écouter…</button>
+  </div>
+  <canvas class="paillettes" id="paillettes"></canvas>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="texte-defile.js"></script>
+<script>
+(async function(){
+  // Mouvement réduit demandé par le système : on garde la vie, plus lente, sans scintillement.
+  const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const VIT = calme ? .4 : 1;
+  try{ await Promise.race([Promise.all(['300','400','500','600'].map(w=>document.fonts.load(w+' italic 96px "Cormorant Garamond"'))), new Promise(r=>setTimeout(r,1500))]); }catch(e){}
+
+  const PHI=(1+Math.sqrt(5))/2, GA=Math.PI*(3-Math.sqrt(5));
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  const ss=(a,b,x)=>{ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
+  const lerp=(a,b,t)=>a+(b-a)*t;
+
+  const canvas=document.getElementById('c');
+  // sans WebGL (vieux appareil, script bloqué) : on montre directement le grand visuel et la phrase finale
+  function sansGL(){ const p=document.getElementById('porte'); p.style.visibility='visible'; p.style.opacity=1;
+    document.getElementById('audela').style.opacity=1; document.getElementById('hud').classList.add('eveil'); canvas.style.display='none'; }
+  if(!window.THREE){ sansGL(); return; }
+  let r; try{ r=new THREE.WebGLRenderer({canvas, antialias:false}); }catch(e){ sansGL(); return; }   // l'antialias se fait dans la passe principale
+  // finesse de départ selon l'appareil ; elle baisse toute seule si l'appareil peine (voir « qualité » plus bas)
+  const tactile=matchMedia('(pointer:coarse)').matches;
+  let PR=Math.min(devicePixelRatio, tactile||innerWidth<900 ? 1.5 : 1.75);
+  r.setPixelRatio(PR);
+  r.autoClear=false; r.setClearColor(0x000000,1);
+  const scene=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(58,1,.05,400);
+  cam.position.set(0,0,8);
+  // On ne bouge jamais du centre. Le regard tourne sur lui-même ; le chemin (monde) pivote, avec un temps de retard, pour toujours revenir en face.
+  const axe=new THREE.Group(); axe.position.set(0,0,8); scene.add(axe);
+  const local=new THREE.Group(); local.position.set(0,0,-8); axe.add(local);
+  const monde=new THREE.Group(); local.add(monde);
+  const ADD=THREE.AdditiveBlending;
+  const T={value:0}, P={value:0};
+
+  // ---------- Fond : fumées d'éther enroulées en spirale ----------
+  const fond=new THREE.Scene(), fcam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const FU={t:T, p:P, res:{value:new THREE.Vector2(1,1)}, fin:{value:0}, cen:{value:new THREE.Vector2()}};
+  fond.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMaterial({uniforms:FU, depthWrite:false, depthTest:false,
+    vertexShader:`void main(){ gl_Position=vec4(position.xy,0.,1.); }`,
+    fragmentShader:`
+      uniform float t,p,fin; uniform vec2 res, cen;
+      float h(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453); }
+      float n(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f);
+        return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+      float fbm(vec2 q){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*n(q); q=q*2.03+vec2(1.7,9.2); a*=.5; } return s; }
+      void main(){
+        vec2 uv=(gl_FragCoord.xy - .5*res)/res.y - cen;
+        float rr=length(uv)+1e-4, a=atan(uv.y,uv.x);
+        float tw = mix(.35, 2.6, p);                     // la spirale se resserre en avançant
+        float a2 = a + log(rr)*tw + t*.025 + p*5.;
+        vec2 q0 = vec2(cos(a2),sin(a2))*rr*2.2;
+        float voile = smoothstep(1.3, .1, rr) * mix(.7, 1., p);
+        vec3 col = vec3(0.);
+        // deux couches qui grossissent sans fin : on avance toujours dans l'éther, même immobile
+        for(int k=0;k<2;k++){
+          float ph = fract(t*.03 + float(k)*.5);
+          float wk = sin(ph*3.14159);
+          vec2 q = q0 / exp2(ph) + float(k)*7.3;
+          vec2 w = vec2(fbm(q*1.3 + t*.02), fbm(q*1.3 - t*.017 + 4.));
+          float f = fbm(q*1.6 + w*2.4 + vec2(p*3., -t*.01));
+          float wisp = pow(smoothstep(.45,.95,f), 2.2);
+          col += (mix(vec3(.02,.06,.22), vec3(.35,.6,1.), wisp) * wisp
+               + vec3(.3,.16,.6) * pow(smoothstep(.6,1.,fbm(q*3.+w)),3.) * .3) * voile * wk;
+        }
+        col *= mix(1., .35, fin);
+        gl_FragColor=vec4(col*.85,1.);
+      }`})));
+
+  // ---------- Matériau filaire : chaque structure a sa propre fréquence (UV 1:1 ou 20:20) ----------
+  // Deux passes : le proche (net) et le lointain (flouté ensuite). Chaque trait se répartit selon sa profondeur.
+  const PASS={value:0}, FOCUS={value:0}, ASP={value:1}, CHAOS={value:0};
+  const vsh=`attribute float g; uniform float chaos, t; varying float vg; varying float vd; varying vec2 vn;
+    void main(){ vg=g;
+      vec3 h=fract(sin(vec3(dot(position,vec3(12.9898,78.233,37.719)),dot(position,vec3(39.346,11.135,83.155)),dot(position,vec3(73.156,52.235,9.151))))*43758.5453);
+      vec3 p=position + ((h-.5)*2.6 + sin(t*2.3+h*21.)*.25)*chaos;
+      vec4 mv=modelViewMatrix*vec4(p,1.); vd=-mv.z; gl_Position=projectionMatrix*mv; vn=gl_Position.xy/max(gl_Position.w,.001); }`;
+  const fsh=`uniform float t,grow,gain,phase,freq,spd,base,pass,focus,asp,eveil,chaos; uniform vec3 c1,c2; varying float vg; varying float vd; varying vec2 vn;
+    void main(){
+      if(vg>grow) discard;
+      float wf=smoothstep(24.,60.,vd); float w = pass>.5 ? wf*1.35 : 1.-wf;
+      float clair=smoothstep(.12,.7,length(vn*vec2(asp,1.)*.7));
+      w *= mix(1., .12+.88*clair, focus*(1.-wf));
+      float s1=pow(max(0.,sin(vg*freq - t*spd + phase)),10.);
+      float s2=pow(max(0.,sin(vg*freq*.382 + t*spd*.618 + phase*2.)),16.)*.6;
+      float pointe=smoothstep(.07,0.,grow-vg)*step(grow,.999);
+      float k=clamp(s1+s2+pointe*1.3 + eveil*.55*pow(max(0.,sin(vg*freq*.5 - t*3.5 + phase)),3.),0.,1.);
+      vec3 col=mix(c1,c2,k);
+      float fog=smoothstep(140.,12.,vd)*smoothstep(1.2,7.,vd);
+      gl_FragColor=vec4(col,(base*(1.+eveil*2.5)+k*.9)*fog*gain*w*(1.-chaos*.45));
+    }`;
+  const teintes=[[0x1a3a9e,0xe6f3ff],[0x0f2a7a,0x8fd0ff],[0x2b1f7a,0xc9b8ff],[0x163e8a,0xffffff],[0x0a1e5c,0x5fb8ff]];
+  function mat(c){
+    c=c||teintes[Math.floor(Math.random()*teintes.length)];
+    return new THREE.ShaderMaterial({vertexShader:vsh, fragmentShader:fsh, transparent:true, depthWrite:false, blending:ADD,
+      uniforms:{t:T, chaos:CHAOS, pass:PASS, focus:FOCUS, asp:ASP, eveil:{value:0}, grow:{value:0}, gain:{value:1}, phase:{value:rnd(0,6.28)},
+        freq:{value:Math.exp(rnd(Math.log(2.5),Math.log(60)))}, spd:{value:rnd(.4,2.4)*(Math.random()<.5?-1:1)}, base:{value:rnd(.015,.06)},
+        c1:{value:new THREE.Color(c[0])}, c2:{value:new THREE.Color(c[1])}}});
+  }
+  function lignes(pos,g,m){ const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('g',new THREE.Float32BufferAttribute(g,1));
+    const l=new THREE.LineSegments(geo,m); l.layers.enable(1); return l; }
+
+  // ---------- Générateurs, tous fondés sur φ et la spirale ----------
+  function ramure(prof, nr){
+    const pos=[],g=[];
+    const perp=d=>new THREE.Vector3().crossVectors(d, Math.abs(d.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0)).normalize();
+    const twist=rnd(.2,.9);
+    (function go(){
+      function br(p,d,len,lvl,g0){
+        const e=p.clone().addScaledVector(d,len);
+        pos.push(p.x,p.y,p.z,e.x,e.y,e.z); g.push(g0/(prof+1),(g0+1)/(prof+1));
+        if(!lvl) return; const ax=perp(d);
+        for(let k=0;k<3;k++) br(e, d.clone().applyAxisAngle(ax,.55+twist*.3).applyAxisAngle(d,k*2.0944+lvl*GA).normalize(), len/PHI, lvl-1, g0+1);
+      }
+      for(let i=0;i<nr;i++){ const y=1-2*(i+.5)/nr, rr=Math.sqrt(1-y*y), th=i*GA; br(new THREE.Vector3(),new THREE.Vector3(Math.cos(th)*rr,y,Math.sin(th)*rr),.8,prof,0); }
+    })();
+    return [pos,g];
+  }
+  function fibSphere(n,R,liens){
+    const Q=[]; for(let i=0;i<n;i++){ const y=1-2*(i+.5)/n, rr=Math.sqrt(1-y*y), th=i*GA; Q.push([Math.cos(th)*rr*R,y*R,Math.sin(th)*rr*R]); }
+    const pos=[],g=[]; for(let i=0;i<n;i++) liens.forEach(f=>{ if(i+f<n){ pos.push(...Q[i],...Q[i+f]); g.push(i/n,(i+f)/n); } });
+    return [pos,g];
+  }
+  function tournesol(n,R,creux,liens){
+    const Q=[]; for(let i=0;i<n;i++){ const rr=Math.sqrt(i/n), th=i*GA; Q.push([Math.cos(th)*rr*R,Math.sin(th)*rr*R,-rr*rr*R*creux]); }
+    const pos=[],g=[]; for(let i=0;i<n;i++) liens.forEach(f=>{ if(i+f<n){ pos.push(...Q[i],...Q[i+f]); g.push(Math.sqrt(i/n),Math.sqrt((i+f)/n)); } });
+    return [pos,g];
+  }
+  function nautile(){ // spirale d'or : le rayon est multiplié par φ à chaque quart de tour, avec ses cloisons
+    const n=420, tours=4, Q=[];
+    for(let i=0;i<n;i++){ const th=i/n*tours*2*Math.PI, rr=.03*Math.pow(PHI, th/(Math.PI/2)); Q.push([Math.cos(th)*rr, Math.sin(th)*rr, Math.sin(th*.5)*rr*.15]); }
+    const per=Math.round(n/tours), pos=[],g=[];
+    for(let i=0;i<n-1;i++){ pos.push(...Q[i],...Q[i+1]); g.push(i/n,(i+1)/n); if(i+per<n && i%7===0){ pos.push(...Q[i],...Q[i+per]); g.push(i/n,(i+per)/n); } }
+    return [pos,g];
+  }
+  function helice(){ // double hélice reliée tous les 13 pas
+    const n=260, tours=rnd(3,8), h=rnd(2,5), pos=[],g=[], A=[],B=[];
+    for(let i=0;i<n;i++){ const th=i/n*tours*2*Math.PI, y=(i/n-.5)*h; A.push([Math.cos(th),y,Math.sin(th)]); B.push([Math.cos(th+Math.PI),y,Math.sin(th+Math.PI)]); }
+    for(let i=0;i<n-1;i++){ pos.push(...A[i],...A[i+1],...B[i],...B[i+1]); g.push(i/n,(i+1)/n,i/n,(i+1)/n); if(i%13===0){ pos.push(...A[i],...B[i]); g.push(i/n,i/n); } }
+    return [pos,g];
+  }
+  function noeud(){ // nœud torique 13/8, deux nombres de Fibonacci
+    const p=[13,8,21][Math.floor(rnd(0,3))], q=[8,5,13][Math.floor(rnd(0,3))], n=900, pos=[],g=[]; let prv=null;
+    for(let i=0;i<=n;i++){ const f=i/n*2*Math.PI, rr=1+.38*Math.cos(q*f), c=[rr*Math.cos(p*f), rr*Math.sin(p*f), .38*Math.sin(q*f)];
+      if(prv){ pos.push(...prv,...c); g.push((i-1)/n,i/n); } prv=c; }
+    return [pos,g];
+  }
+  function vortex(){ // entonnoir de spirales logarithmiques
+    const bras=[5,8,13][Math.floor(rnd(0,3))], n=160, pos=[],g=[];
+    for(let b=0;b<bras;b++){ let prv=null;
+      for(let i=0;i<=n;i++){ const k=i/n, th=b*2*Math.PI/bras + k*6, rr=.08*Math.exp(k*3.2); const c=[Math.cos(th)*rr, Math.sin(th)*rr, -k*k*2.5];
+        if(prv){ pos.push(...prv,...c); g.push((i-1)/n,i/n); } prv=c; } }
+    return [pos,g];
+  }
+  const gens=[
+    ()=>ramure(Math.random()<.5?3:4, [3,5,8][Math.floor(rnd(0,3))]),
+    ()=>fibSphere([55,89,144,233][Math.floor(rnd(0,4))],1.2,[8,13,21]),
+    ()=>tournesol([89,144,233][Math.floor(rnd(0,3))],1.6,rnd(0,.9),[13,21,34]),
+    nautile, helice, noeud, vortex
+  ];
+
+  // ---------- Placement : de partout et de très loin, puis l'entonnoir se resserre ----------
+  const ZC=-190, NS=144;
+  const structs=[];
+  for(let i=0;i<NS;i++){
+    const [pos,g]=gens[i%gens.length]();
+    const m=lignes(pos,g,mat());
+    const k=i/NS;                                   // 0 = l'entrée, 1 = près du cœur
+    const z=10 - k*(-ZC-25) + rnd(-6,6);
+    const etendue=lerp(42,6,Math.pow(k,.8));        // très large au départ, resserré vers le cœur
+    const rad=lerp(3.5, etendue, Math.pow(Math.random(),.7));
+    const ang=i*GA + z*.045;                        // bras de spirale le long de Z
+    const s=Math.exp(rnd(-.6,1.5)) * lerp(1.6,1,k);
+    m.position.set(Math.cos(ang)*rad, Math.sin(ang)*rad, z);
+    m.scale.setScalar(s); m.rotation.set(rnd(0,6),rnd(0,6),rnd(0,6));
+    monde.add(m);
+    structs.push({m,r0:rad,a0:ang,z0:z,s,rv:new THREE.Vector3(rnd(-.15,.15),rnd(-.15,.15),rnd(-.15,.15)),ph:rnd(0,6.28),delai:Math.random()});
+  }
+  // Quelques très grandes structures que l'on traverse
+  for(let i=0;i<7;i++){
+    const [pos,g]= i%2 ? fibSphere(377,1,[13,21,34]) : tournesol(377,1,.2,[21,34]);
+    const m=lignes(pos,g,mat(teintes[i%2?4:1])); m.material.uniforms.base.value=.05;
+    const z=-12 - i*24; m.position.set(rnd(-2,2),rnd(-2,2),z); const s=rnd(9,16); m.scale.setScalar(s); m.rotation.set(rnd(0,6),rnd(0,6),0);
+    monde.add(m); structs.push({m,r0:Math.hypot(m.position.x,m.position.y),a0:Math.atan2(m.position.y,m.position.x),z0:z,s,rv:new THREE.Vector3(0,0,rnd(-.04,.04)),ph:rnd(0,6.28),delai:Math.random(),geant:true});
+  }
+
+  // ---------- Des nuées autour des structures : le filaire se fond dans un brouillard de lumière ----------
+  function nueeTex(c1,c2){ const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d'), d=g.createRadialGradient(64,64,0,64,64,64);
+    d.addColorStop(0,c1); d.addColorStop(.45,c2); d.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=d; g.fillRect(0,0,128,128); return new THREE.CanvasTexture(c); }
+  const nuees=[nueeTex('rgba(120,170,255,.55)','rgba(40,80,200,.18)'), nueeTex('rgba(170,130,255,.5)','rgba(80,50,190,.16)'), nueeTex('rgba(150,220,255,.45)','rgba(30,110,200,.14)')];
+  structs.forEach((o,i)=>{
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:nuees[i%3],transparent:true,depthWrite:false,blending:ADD,opacity:0}));
+    const k=o.geant?.9:rnd(2.4,4.2); sp.scale.set(k,k,1); sp.layers.set(1); sp.layers.enable(0);
+    o.m.add(sp); o.nuee=sp; o.nueeOp=o.geant?.05:rnd(.18,.4);
+  });
+
+  // ---------- Éclairs lents : comme un éclair filmé au ralenti, il pousse, se ramifie, s'éteint doucement ----------
+  function eclairLent(){
+    const pos=[],g=[], N=46;
+    function chemin(p,d0,n,g0,lvl){
+      let prv=p.clone(), d=d0.clone();
+      for(let i=0;i<n;i++){
+        d.multiplyScalar(.75).addScaledVector(d0,.25).add(new THREE.Vector3(rnd(-.45,.45),rnd(-.45,.45),rnd(-.45,.45))).normalize();
+        const nx=prv.clone().addScaledVector(d,rnd(.12,.3));
+        pos.push(prv.x,prv.y,prv.z,nx.x,nx.y,nx.z); g.push(g0+i/N, g0+(i+1)/N);
+        if(lvl<2 && Math.random()<.13) chemin(nx, d.clone().add(new THREE.Vector3(rnd(-.9,.9),rnd(-.9,.9),rnd(-.9,.9))).normalize(), Math.floor(n*rnd(.25,.55)), g0+(i+1)/N, lvl+1);
+        prv=nx;
+      }
+    }
+    chemin(new THREE.Vector3(), new THREE.Vector3(rnd(-1,1),rnd(-1,1),rnd(-.4,.4)).normalize(), N, 0, 0);
+    return [pos,g];
+  }
+  const eclairs=[];
+  for(let i=0;i<4;i++){ const m=mat([0x3a2a9a,0xf2ecff]); m.uniforms.freq.value=4; m.uniforms.spd.value=.6; m.uniforms.base.value=.35;
+    const e={m:null,mat:m,vie:-rnd(1,6)}; eclairs.push(e); }
+  function naitEclair(e, lum, avance){
+    if(e.m){ monde.remove(e.m); e.m.geometry.dispose(); }
+    const [pos,g]=eclairLent(); e.m=lignes(pos,g,e.mat); e.mat.uniforms.grow.value=0; e.mat.uniforms.gain.value=0;
+    if(lum>.15 && Math.random()<.7){ e.m.position.set(0,0,ZC); e.m.scale.setScalar(rnd(4,7)); }
+    else { const a=rnd(0,6.28), rr=rnd(4,14); e.m.position.set(Math.cos(a)*rr, Math.sin(a)*rr, 8-rnd(18,45)-avance); e.m.scale.setScalar(rnd(3,6)); }
+    e.vie=0; e.duree=rnd(5,8); monde.add(e.m);
+  }
+
+  // ---------- Phrases ----------
+  // Chaque phrase est une seule image, lisible, au centre de l'Axe : elle vient vers soi sans être éclatée.
+  // Interligne, espace des lettres, ombre et halo se règlent en haut, dans :root (CSS).
+  // Chaque phrase est dessinée UNE fois (texte, halo, ombre, d'après le CSS), à plusieurs tailles, chacune moitié de la précédente.
+  // À chaque image, on affiche la taille la plus proche, lissée : douce quand elle est petite, nette quand elle est grande, sans saut.
+  // Elle est affichée dans deux calques : net au centre, flouté vers les bords (l'iris).
+  const phrases=[], toiles=[document.getElementById('phrasesFlou'), document.getElementById('phrasesNet')];
+  const ctxs=toiles.map(c=>c.getContext('2d')), source=document.getElementById('phrasesSource');
+  const pail=document.getElementById('paillettes'), gp=pail.getContext('2d');   // le calque de la fée et des paillettes (voir « La fée » plus bas)
+  let dprT=1, traces=true;
+  function ombres(txt){   // lit le text-shadow calculé par le navigateur : [{couleur, x, y, flou}]
+    if(!txt||txt==='none') return [];
+    return txt.split(/,(?![^(]*\))/).map(s=>{ const c=(s.match(/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/i)||['transparent'])[0];
+      const n=(s.replace(c,'').match(/-?[\d.]+(?=px)/g)||[]).map(Number); return {c,x:n[0]||0,y:n[1]||0,b:n[2]||0}; });
+  }
+  function prepare(ph){
+    const cs=getComputedStyle(ph.el), fs=parseFloat(cs.fontSize)||100, lh=parseFloat(cs.lineHeight)||fs*1.25;
+    const ls=cs.letterSpacing==='normal'?'0px':cs.letterSpacing, font=`${cs.fontStyle} ${cs.fontWeight} ${fs}px ${cs.fontFamily}`, sh=ombres(cs.textShadow);
+    const c=document.createElement('canvas'), g=c.getContext('2d');
+    g.font=font; g.letterSpacing=ls;
+    const tw=Math.max(...ph.lgs.map(l=>g.measureText(l).width));
+    const pad=Math.ceil(Math.max(8,...sh.map(o=>Math.max(Math.abs(o.x),Math.abs(o.y))+o.b*1.5)));
+    const S=Math.min(2, 4000/(tw+2*pad));                                   // dessinée en très grand (police de 200 px)
+    c.width=Math.ceil((tw+2*pad)*S); c.height=Math.ceil((lh*ph.lgs.length+2*pad)*S);
+    g.setTransform(S,0,0,S,0,0); g.font=font; g.letterSpacing=ls; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle=cs.color;
+    const cx=tw/2+pad, L=ph.lgs.map((l,i)=>[l, pad+lh*(i+.5)]), LOIN=20000;
+    // les ombres seules, de la plus basse à la plus haute (le texte est posé hors champ, son ombre ramenée en place)
+    for(let i=sh.length-1;i>=0;i--){ const o=sh[i]; g.shadowColor=o.c; g.shadowBlur=o.b*S; g.shadowOffsetX=(o.x-LOIN)*S; g.shadowOffsetY=o.y*S;
+      L.forEach(([l,y])=>g.fillText(l, cx+LOIN, y)); }
+    g.shadowColor='transparent'; g.shadowBlur=0; g.shadowOffsetX=g.shadowOffsetY=0;
+    L.forEach(([l,y])=>g.fillText(l, cx, y));                               // puis le texte, par-dessus
+    const niv=[c]; let p=c;                                                  // les tailles réduites, chacune moitié de la précédente
+    while(p.width>96 && p.height>24){ const q=document.createElement('canvas'); q.width=p.width>>1; q.height=p.height>>1;
+      const h=q.getContext('2d'); h.imageSmoothingEnabled=true; h.imageSmoothingQuality='high'; h.drawImage(p,0,0,q.width,q.height); niv.push(q); p=q; }
+    ph.niveaux=niv; ph.S=S;
+  }
+  function phrase(lgs,z){
+    const el=document.createElement('p'); el.className='ombre'; el.textContent=lgs.join('\n'); source.appendChild(el);   // sert de modèle de style
+    const pivot=new THREE.Object3D(); pivot.position.set(0,0,z); monde.add(pivot);   // sa place dans le monde
+    const ph={el,lgs,pivot,z}; prepare(ph); phrases.push(ph);
+  }
+  // si la police arrive après coup, on redessine les phrases avec elle
+  document.fonts.ready.then(()=>phrases.forEach(prepare));
+  phrase(['…le Flux écrit l\'histoire…','…dans le feu froid du présent…'],-1);
+  phrase(['…lorsque l\'Intelligence s\'installe...','…que la Volonté s\'incarne…'],-70);
+  phrase(['…et que l\'Amour ordonne…'],-140);
+
+  // ---------- Du chaos naissent les étoiles ----------
+  const NE=420, ep=new Float32Array(NE*3), eb=new Float32Array(NE), es=new Float32Array(NE);
+  for(let i=0;i<NE;i++){ const a=i*GA, rr=lerp(1.5,26,Math.pow(Math.random(),.8)); ep[i*3]=Math.cos(a)*rr; ep[i*3+1]=Math.sin(a)*rr; ep[i*3+2]=rnd(-185,-105);
+    eb[i]=Math.random()*.92; es[i]=rnd(1.5,5); }
+  const eg=new THREE.BufferGeometry(); eg.setAttribute('position',new THREE.BufferAttribute(ep,3)); eg.setAttribute('birth',new THREE.BufferAttribute(eb,1)); eg.setAttribute('sz',new THREE.BufferAttribute(es,1));
+  const NAIS={value:0};
+  const etoiles=new THREE.Points(eg,new THREE.ShaderMaterial({uniforms:{n:NAIS,t:T,gain:{value:1}},transparent:true,depthWrite:false,blending:ADD,
+    vertexShader:`attribute float birth, sz; uniform float n,t; varying float vf; varying float va;
+      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); float d=-mv.z;
+        float on=smoothstep(birth,birth+.025,n); float flare=exp(-max(n-birth,0.)*55.)*on;
+        va=on*(.75+.25*sin(t*1.7+birth*90.)); vf=flare;
+        gl_PointSize=sz*(1.+flare*4.)*(260./max(d,1.))*on; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader:`uniform float gain; varying float vf; varying float va;
+      void main(){ vec2 u=gl_PointCoord-.5; float r=length(u)*2.; if(r>1.) discard;
+        float c=exp(-r*r*14.), h=exp(-r*r*3.)*.35;
+        vec3 col=mix(vec3(.45,.65,1.),vec3(1.),c+vf*.5);
+        gl_FragColor=vec4(col*(c+h)*va*gain, 1.); }`}));
+  monde.add(etoiles);
+
+  // ---------- Le cœur : un noir bordé de lumière en spirale ----------
+  const RC=3.6;
+  const [cp,cg]=fibSphere(610,RC,[13,21,34]);
+  const coeur=lignes(cp,cg,mat([0x2a4fd0,0xeaf6ff])); coeur.material.uniforms.freq.value=21; coeur.position.z=ZC; monde.add(coeur);
+  const anneauU={t:T, lum:{value:0}};
+  const anneau=new THREE.Mesh(new THREE.PlaneGeometry(26,26), new THREE.ShaderMaterial({uniforms:anneauU, transparent:true, depthWrite:false, blending:ADD,
+    vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:`uniform float t,lum; varying vec2 vUv;
+      void main(){ vec2 u=(vUv-.5)*2.; float rr=length(u), a=atan(u.y,u.x);
+        float bras=.5+.5*sin(a*5. - log(rr+.001)*9. + t*.7);
+        float bord=exp(-pow((rr-.24)/.022,2.));
+        float disque=exp(-max(rr-.24,0.)*7.)*step(.24,rr)*(.25+.75*bras);
+        vec3 col=mix(vec3(.2,.45,1.),vec3(.95,.98,1.),bord);
+        gl_FragColor=vec4(col*(bord*1.4+disque*.7)*lum, 1.); }`}));
+  anneau.position.z=ZC; monde.add(anneau);
+  const noir=new THREE.Mesh(new THREE.CircleGeometry(26*.24/2*.98,96), new THREE.MeshBasicMaterial({color:0x000208,transparent:true,opacity:0,depthWrite:false}));
+  noir.position.z=ZC+.01; noir.layers.enable(1); monde.add(noir);
+  // ---------- Au-delà : le noir vivant ----------
+  const [ap,ag]=tournesol(987,80,.12,[21,34,55]);
+  const aMat=mat([0x0a1748,0x3a68d0]); aMat.uniforms.base.value=.25; aMat.uniforms.freq.value=13; aMat.uniforms.spd.value=.4;
+  const audelaS=lignes(ap,ag,aMat); audelaS.position.z=-70; local.add(audelaS);
+
+  // ---------- Poussière ronde, en espace caméra : elle vient toujours vers soi ----------
+  const rond=(()=>{ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'), d=g.createRadialGradient(32,32,0,32,32,32);
+    d.addColorStop(0,'rgba(255,255,255,1)'); d.addColorStop(.4,'rgba(160,200,255,.5)'); d.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=d; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })();
+  const ND=1600, dp=new Float32Array(ND*3), dv=new Float32Array(ND);
+  for(let i=0;i<ND;i++){ const a=rnd(0,6.28), rr=Math.sqrt(Math.random())*22; dp[i*3]=Math.cos(a)*rr; dp[i*3+1]=Math.sin(a)*rr*.7; dp[i*3+2]=rnd(-60,8); dv[i]=rnd(.5,1.6); }
+  const dg=new THREE.BufferGeometry(); dg.setAttribute('position',new THREE.BufferAttribute(dp,3));
+  const dust=new THREE.Points(dg,new THREE.PointsMaterial({map:rond,color:0x8fb4ff,size:.09,transparent:true,opacity:.55,blending:ADD,depthWrite:false})); local.add(dust);
+
+  // ---------- La Vie autour : une couche plus vaste, qui avance toujours vers le fond, quoi qu'on fasse ----------
+  const NV=3200, vp=new Float32Array(NV*3), vc=new Float32Array(NV*3);
+  for(let i=0;i<NV;i++){ const a=i*GA, rr=lerp(16,75,Math.pow(Math.random(),.6)); vp[i*3]=Math.cos(a)*rr; vp[i*3+1]=Math.sin(a)*rr; vp[i*3+2]=rnd(-220,10);
+    const c=new THREE.Color(Math.random()<.35?0x9a7cff:0x6fa8ff).multiplyScalar(rnd(.4,1)); vc[i*3]=c.r; vc[i*3+1]=c.g; vc[i*3+2]=c.b; }
+  const vg=new THREE.BufferGeometry(); vg.setAttribute('position',new THREE.BufferAttribute(vp,3)); vg.setAttribute('color',new THREE.BufferAttribute(vc,3));
+  const vie=new THREE.Points(vg,new THREE.PointsMaterial({map:rond,size:.9,vertexColors:true,transparent:true,opacity:.8,blending:ADD,depthWrite:false}));
+  vie.layers.set(1); scene.add(vie);
+  const brins=new THREE.Group(); scene.add(brins);
+  for(let b=0;b<13;b++){ // de longs brins en spirale, très loin autour, où la sève file toujours vers soi
+    const n=500, R=rnd(22,60), pas=rnd(.02,.05), pos=[],g=[]; let prv=null;
+    for(let i=0;i<=n;i++){ const k=i/n, z=10-k*260, a=b*2*Math.PI/13 + z*pas, c=[Math.cos(a)*R, Math.sin(a)*R, z]; if(prv){ pos.push(...prv,...c); g.push(1-(i-1)/n,1-i/n); } prv=c; }
+    const m=mat([0x101e60,b%3?0x7fb8ff:0xb49cff]); m.uniforms.grow.value=1; m.uniforms.freq.value=rnd(40,90); m.uniforms.spd.value=-rnd(1.5,3); m.uniforms.base.value=.04;
+    const l=lignes(pos,g,m); brins.add(l);
+  }
+
+  // ---------- Rendu en couches : proche net, lointain flouté, et un glow qui ne prend que la lumière ----------
+  const W2=r.capabilities.isWebGL2;
+  const RT=(w,h,ms)=> (ms&&W2&&THREE.WebGLMultisampleRenderTarget) ? new THREE.WebGLMultisampleRenderTarget(w,h,{samples:4}) : new THREE.WebGLRenderTarget(w,h);
+  const rtMain=RT(1,1,true), rtFar=RT(1,1), rtFar2=RT(1,1), rtB1=RT(1,1), rtB2=RT(1,1);
+  const qs=new THREE.Scene(), qc=new THREE.OrthographicCamera(-1,1,1,-1,0,1), quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2)); qs.add(quad);
+  const vq=`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
+  const flou=new THREE.ShaderMaterial({uniforms:{tex:{value:null},d:{value:new THREE.Vector2()}},vertexShader:vq,depthTest:false,depthWrite:false,
+    fragmentShader:`uniform sampler2D tex; uniform vec2 d; varying vec2 vUv;
+      void main(){ vec3 c=texture2D(tex,vUv).rgb*.227;
+        c+=(texture2D(tex,vUv+d*1.385).rgb+texture2D(tex,vUv-d*1.385).rgb)*.316;
+        c+=(texture2D(tex,vUv+d*3.231).rgb+texture2D(tex,vUv-d*3.231).rgb)*.07;
+        gl_FragColor=vec4(c,1.); }`});
+  const seuil=new THREE.ShaderMaterial({uniforms:{tex:{value:null}},vertexShader:vq,depthTest:false,depthWrite:false,
+    fragmentShader:`uniform sampler2D tex; varying vec2 vUv; void main(){ vec3 c=texture2D(tex,vUv).rgb; float l=max(max(c.r,c.g),c.b); gl_FragColor=vec4(c*smoothstep(.22,.75,l),1.); }`});
+  const compo=new THREE.ShaderMaterial({uniforms:{tFar:{value:null},tMain:{value:null},tGlow:{value:null}},vertexShader:vq,depthTest:false,depthWrite:false,transparent:true,blending:ADD,
+    fragmentShader:`uniform sampler2D tFar,tMain,tGlow; varying vec2 vUv;
+      void main(){ vec3 c=texture2D(tFar,vUv).rgb*1.1 + texture2D(tMain,vUv).rgb + texture2D(tGlow,vUv).rgb*1.5; c=c/(1.+max(c-.85,0.)*.9); gl_FragColor=vec4(c,1.); }`});
+  // iris blur : il lit les mêmes réglages que le CSS (--iris-flou, --iris-net, --iris-fin)
+  const css=getComputedStyle(document.documentElement);
+  const IRIS={flou:parseFloat(css.getPropertyValue('--iris-flou'))||0,
+    net:(parseFloat(css.getPropertyValue('--iris-net'))||45)/100, fin:(parseFloat(css.getPropertyValue('--iris-fin'))||100)/100,
+    actif:false, essaye:false};
+  // Sur ordi, l'iris est toujours là. Sur téléphone/tablette, on démarre sans (c'est le plus gourmand) ;
+  // s'il s'avère que l'appareil est puissant (tablette récente), « surveille » le rallume tout seul.
+  function poseIris(on){ IRIS.actif=on && IRIS.flou>0; document.documentElement.classList.toggle('leger', !IRIS.actif); }
+  poseIris(!tactile);
+  const rtScene=RT(1,1), rtI1=RT(1,1), rtI2=RT(1,1), rtFumee=RT(1,1);   // la fumée est calculée en demi-taille : elle est douce, ça ne se voit pas
+  const ABER=Math.max(0,parseFloat(css.getPropertyValue('--aberration'))||0);
+  // passe finale : iris (net → flou selon l'ellipse) + aberration chromatique (nulle au centre, croît vers les bords)
+  const irisM=new THREE.ShaderMaterial({uniforms:{tex:{value:null},tFlou:{value:null},ab:{value:new THREE.Vector2()},net:{value:IRIS.net},fin:{value:Math.max(IRIS.fin,IRIS.net+.01)}},vertexShader:vq,depthTest:false,depthWrite:false,
+    fragmentShader:`uniform sampler2D tex,tFlou; uniform vec2 ab; uniform float net,fin; varying vec2 vUv; float m;
+      vec3 S(vec2 u){ return mix(texture2D(tex,u).rgb, texture2D(tFlou,u).rgb, m); }
+      void main(){ vec2 c=(vUv-.5)*2.; float e=length(c); m=clamp((e-net)/(fin-net),0.,1.);
+        vec2 o=c*ab*e;
+        gl_FragColor=vec4(S(vUv+o).r, S(vUv).g, S(vUv-o).b, 1.); }`});
+  function passe2(m,src,dst,extra){ quad.material=m; m.uniforms.tex.value=src.texture; if(extra) extra(); r.setRenderTarget(dst); r.clear(); r.render(qs,qc); }
+  function floute(a,b,w,h,rad){ for(let i=0;i<2;i++){ const k=rad*(i+1);
+    passe2(flou,a,b,()=>flou.uniforms.d.value.set(k/w,0)); passe2(flou,b,a,()=>flou.uniforms.d.value.set(0,k/h)); } }
+
+  // ---------- Le voyage : molette, doigt, clavier, avec élan (comme un clic-molette qu'on laisse filer) ----------
+  // ===== LONGUEUR DU VOYAGE =====
+  // 1 = comme avant ; 1.3 = un tiers plus long ; 1.6 = bien plus long. Le chemin ne change pas (tout reste synchronisé) :
+  // chaque geste (molette, doigt, clic, flèches) pousse simplement un peu moins loin, il faut donc plus de pas pour le parcourir.
+  const LONGUEUR=1.45;
+  let cible=0, vel=0;
+  // molette roulée vers l'avant = on avance ; vers soi = on recule
+  addEventListener('wheel',e=>{ e.preventDefault(); const d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1); vel-=d*.0000105/LONGUEUR; },{passive:false});
+  let ty=null;
+  addEventListener('touchstart',e=>{ ty=e.touches[0].clientY; },{passive:true});
+  addEventListener('touchmove',e=>{ if(ty===null) return; const y=e.touches[0].clientY; vel+=(ty-y)*.000032/LONGUEUR; ty=y; },{passive:true});
+  addEventListener('touchend',()=>{ ty=null; });
+  addEventListener('keydown',e=>{ const k=e.key;
+    if(['ArrowDown','PageDown',' '].includes(k)){ vel+=.0035/LONGUEUR; e.preventDefault(); }
+    if(['ArrowUp','PageUp'].includes(k)){ vel-=.0035/LONGUEUR; e.preventDefault(); }
+    if(k==='Home'){ vel=0; cible=0; } if(k==='End'){ vel=0; cible=1; } });
+  canvas.addEventListener('click',()=>{ vel+=.004/LONGUEUR; });   // tout vient au porteur : un clic gauche, et ça glisse en avant
+  // clic droit : ça glisse en arrière (et pas de menu). Au doigt, un appui long ne fait rien.
+  addEventListener('contextmenu',e=>{ e.preventDefault(); if(!tactile) vel-=.004/LONGUEUR; });
+  const souris={x:0,y:0,vx:0,vy:0,tx:0,ty:0,vu:-99,dehors:false};
+  // au doigt, glisser sert à avancer : le regard ne suit que la souris (sinon il resterait décalé après chaque geste)
+  addEventListener('pointermove',e=>{ if(e.pointerType==='touch') return; souris.tx=e.clientX/innerWidth-.5; souris.ty=e.clientY/innerHeight-.5; souris.vu=performance.now(); souris.dehors=false; });
+  // la souris quitte la fenêtre : le regard revient au centre, doucement, sans à-coup
+  document.addEventListener('pointerout',e=>{ if(!e.relatedTarget){ souris.tx=0; souris.ty=0; souris.dehors=true; } });
+  // ===== RÉGLAGES DU REGARD ET DE LA PORTE =====
+  const REGARD=.12;        // amplitude du regard (en radians) : 0 = figé au centre, .12 = discret, .3 = ample
+  const RETOUR=1.3;        // vitesse du retour au centre quand la souris sort : 1 = très lent, 2.5 = plus vif
+  const RPORTE=26*.24/2*.98; // rayon du cercle (le bord de l'anneau)
+  const porte=document.getElementById('porte'), porteImg=document.getElementById('porteImg'), fondEl=document.getElementById('fond');
+  const s0=parseFloat(css.getPropertyValue('--fond-suivi')), SUIVI=isNaN(s0)?.6:Math.max(0,s0);
+  let marge=0, parX=0, parY=0;   // le fond déborde de l'écran de cette marge, juste ce qu'il faut pour glisser ; parX/parY : son décalage du moment
+  const regard={yaw:0,pitch:0}, eul=new THREE.Euler(0,0,0,'YXZ'), fwd=new THREE.Vector3(), pt=new THREE.Vector3();
+  function taille(){ const w=innerWidth,h=innerHeight; r.setSize(w,h,false); cam.aspect=w/h; cam.fov=w<600?72:58; cam.updateProjectionMatrix();
+    const pr=r.getPixelRatio(), W=Math.floor(w*pr), H=Math.floor(h*pr);
+    FU.res.value.set(W>>1,H>>1); rtFumee.setSize(W>>1,H>>1); ASP.value=w/h;
+    rtMain.setSize(W,H); rtFar.setSize(W>>1,H>>1); rtFar2.setSize(W>>1,H>>1); rtB1.setSize(W>>2,H>>2); rtB2.setSize(W>>2,H>>2);
+    rtScene.setSize(W,H); rtI1.setSize(W>>1,H>>1); rtI2.setSize(W>>1,H>>1);
+    irisM.uniforms.ab.value.set(ABER/w, ABER/h);
+    dprT=Math.min(devicePixelRatio, tactile?1.5:2, Math.sqrt(6e6/(w*h)));   // jamais plus de ~6 millions de pixels par calque, même sur très grand écran
+    [...toiles,pail].forEach(c=>{ c.width=Math.round(w*dprT); c.height=Math.round(h*dprT); });   // calques des phrases et des paillettes
+    marge=Math.ceil(SUIVI*Math.tan(REGARD*1.05)/Math.tan(cam.fov*Math.PI/360)*h/2)+2;
+    fondEl.style.inset=porteImg.style.inset=(-marge)+'px'; }
+  // sur téléphone, la barre d'adresse qui apparaît/disparaît déclenche des redimensionnements en rafale : on les regroupe
+  let rz=0; addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(taille,150); }); taille();
+
+  // ---------- Le son : une nappe synthétisée, accordée sur φ, qui suit la profondeur ----------
+  // Le navigateur n'autorise le son qu'après un geste : premier clic, touche ou bouton « écouter ».
+  const son={ctx:null, on:false};
+  // Sur téléphone/tablette, le son est un peu allégé (réverbe plus courte, moins de couches, une voix de moins par note)
+  // et le navigateur le prépare avec plus d'avance : c'est ce qui évite les hachures (« que-que-que »).
+  const SON_LEGER=tactile;
+  function construireSon(){
+    const AC=window.AudioContext||window.webkitAudioContext; let C;
+    try{ C=new AC({latencyHint: SON_LEGER?'playback':'interactive'}); }catch(e){ C=new AC(); }
+    son.ctx=C;
+    const master=C.createGain(); master.gain.value=0; master.connect(C.destination); son.master=master;
+    // réverbe : une longue traîne générée
+    const rev=C.createConvolver(), L=Math.floor(C.sampleRate*(SON_LEGER?3:6)), ir=C.createBuffer(2,L,C.sampleRate);
+    for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch); for(let i=0;i<L;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/L,3.2); }
+    rev.buffer=ir; son.rev=rev; const wet=C.createGain(); wet.gain.value=.75; rev.connect(wet); wet.connect(master);
+    const filtre=C.createBiquadFilter(); filtre.type='lowpass'; filtre.frequency.value=320; filtre.Q.value=.6;
+    const sec=C.createGain(); sec.gain.value=.35; filtre.connect(sec); sec.connect(master); filtre.connect(rev); son.filtre=filtre;
+    // le bourdon : un ré très grave, la quinte, en dessous de tout
+    [[36.71,.3],[73.42,.16],[110,.06]].forEach(([f,a])=>{ [-1,1].forEach(s=>{ const o=C.createOscillator(); o.type='sine'; o.frequency.value=f; o.detune.value=s*4;
+      const g=C.createGain(); g.gain.value=a*.5; o.connect(g); g.connect(filtre); o.start(); }); });
+    // le chœur : des voix synthétisées sur la voyelle « ah », en ré majeur (la tonalité de ta vidéo)
+    const formants=C.createGain(); formants.gain.value=1;
+    const choeurOut=C.createGain(); choeurOut.gain.value=0; son.choeurG=choeurOut;
+    [[730,1,10],[1090,.5,12],[2440,.22,14],[3400,.08,16]].forEach(([f,a,q])=>{ const b=C.createBiquadFilter(); b.type='bandpass'; b.frequency.value=f; b.Q.value=q;
+      const g=C.createGain(); g.gain.value=a*3.2; formants.connect(b); b.connect(g); g.connect(choeurOut); });
+    const doux=C.createBiquadFilter(); doux.type='lowpass'; doux.frequency.value=3200; choeurOut.connect(doux); doux.connect(filtre); doux.connect(rev);
+    son.voix=[];
+    for(let v=0;v<5;v++){
+      const vg=C.createGain(); vg.gain.value=.11; vg.connect(formants);
+      const amp=C.createOscillator(), ag=C.createGain(); amp.frequency.value=rnd(.05,.14); ag.gain.value=.05; amp.connect(ag); ag.connect(vg.gain); amp.start();
+      const oscs=(SON_LEGER?[-7,7]:[-9,0,9]).map(dc=>{ const o=C.createOscillator(); o.type='sawtooth'; o.detune.value=dc+rnd(-3,3);
+        const vib=C.createOscillator(), vbg=C.createGain(); vib.frequency.value=rnd(4.6,5.6); vbg.gain.value=rnd(4,8); vib.connect(vbg); vbg.connect(o.detune); vib.start();
+        o.connect(vg); o.start(); return o; });
+      son.voix.push(oscs);
+    }
+    // une voix très haute, comme un reflet, qui monte avec la profondeur
+    const haut=C.createOscillator(); haut.type='sine'; const hg=C.createGain(); hg.gain.value=0; haut.connect(hg); hg.connect(rev); haut.start(); son.haut=haut; son.hautG=hg;
+    son.accord=-1;
+    // les couches : 17 harmoniques de ré, très légères, écartées à gauche et à droite.
+    // Chaque couche a une jumelle à peine désaccordée de l'autre côté : de là naît un battement lent.
+    // En avançant, elles glissent vers le centre ; à la fusion, elles n'en font plus qu'une.
+    const couchesG=C.createGain(); couchesG.gain.value=0; couchesG.connect(master); couchesG.connect(rev); son.couchesG=couchesG;
+    son.couches=[];
+    const SP=!!C.createStereoPanner;
+    for(let h=2;h<=(SON_LEGER?10:18);h++){
+      const f=36.71*h, a=.06/Math.pow(h,.55), cote=(h%2?1:-1)*lerp(.95,.45,(h-2)/16);
+      [1,-1].forEach(s=>{
+        const o=C.createOscillator(); o.type='sine'; o.frequency.value=f + s*lerp(.25,.9,(h-2)/16)*.5;
+        const g=C.createGain(); g.gain.value=a;
+        const sw=C.createOscillator(), swg=C.createGain(); sw.frequency.value=rnd(.02,.09); swg.gain.value=a*.8; sw.connect(swg); swg.connect(g.gain); sw.start();
+        o.connect(g);
+        if(SP){ const p=C.createStereoPanner(); p.pan.value=cote*s; g.connect(p); p.connect(couchesG); son.couches.push({p,base:cote*s}); }
+        else g.connect(couchesG);
+        o.start();
+      });
+    }
+    // le souffle : un bruit filtré qui respire, comme l'éther qui passe
+    const nb=C.createBuffer(1,C.sampleRate*4,C.sampleRate), nd=nb.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i]=Math.random()*2-1;
+    const bruit=C.createBufferSource(); bruit.buffer=nb; bruit.loop=true;
+    const bp=C.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=600; bp.Q.value=1.2; son.souffle=bp;
+    const bg=C.createGain(); bg.gain.value=.05; const bl=C.createOscillator(), blg=C.createGain(); bl.frequency.value=.07; blg.gain.value=.04; bl.connect(blg); blg.connect(bg.gain); bl.start();
+    bruit.connect(bp); bp.connect(bg); bg.connect(rev); bg.connect(master); bruit.start(); son.bruitG=bg; son.bruitBuf=nb;
+    // le cœur : une note très basse qui n'apparaît qu'à la fusion et dans le noir
+    const co=C.createOscillator(); co.type='sine'; co.frequency.value=36.71/2; const cg=C.createGain(); cg.gain.value=0; co.connect(cg); cg.connect(rev); cg.connect(master); co.start(); son.coeurG=cg;
+  }
+  const bSon=document.getElementById('son');
+  function basculeSon(force){
+    const veut = force!==undefined ? force : !son.on;
+    if(veut && !son.ctx) construireSon();
+    if(!son.ctx) return;
+    if(son.ctx.state==='suspended') son.ctx.resume();
+    son.on=veut; const n=son.ctx.currentTime;
+    son.master.gain.cancelScheduledValues(n); son.master.gain.setTargetAtTime(veut?.5:0, n, veut?2.5:.6);
+    bSon.textContent = veut ? '…silence…' : '…écouter…'; bSon.setAttribute('aria-pressed', veut?'true':'false');
+  }
+  bSon.addEventListener('click',e=>{ e.stopPropagation(); basculeSon(); });
+  document.addEventListener('visibilitychange',()=>{ if(!son.ctx) return; if(document.hidden) son.ctx.suspend(); else if(son.on) son.ctx.resume(); });
+  // Le son part dès l'ouverture si le navigateur l'autorise ; sinon (le cas le plus courant), au tout premier geste :
+  // un clic n'importe où, une touche, ou le doigt sur l'écran. (La molette et le mouvement de la souris ne suffisent pas :
+  // c'est une règle des navigateurs, aucune page ne peut faire de son avant.) Il démarre toujours depuis le silence.
+  let premier=true;
+  const eveil=e=>{ if(!premier || (e && e.target===bSon)) return; premier=false; basculeSon(true); };   // le bouton son gère son propre clic
+  addEventListener('pointerdown',eveil); addEventListener('keydown',eveil); addEventListener('touchend',eveil);
+  try{ construireSon(); son.ctx.resume().then(()=>{ if(premier && son.ctx.state==='running'){ premier=false; basculeSon(true); } }).catch(()=>{}); }catch(e){}
+  // Quand le regard réveille une structure, elle répond par une note de l'accord en cours, placée là où elle est.
+  let derniereNote=0;
+  function note(panX, prof){
+    if(!son.ctx||!son.on) return; const C=son.ctx, n=C.currentTime;
+    if(n-derniereNote<.35) return; derniereNote=n;
+    const acc=[[50,54,57,61,64],[47,50,54,57,61],[43,50,54,59,61],[45,52,57,59,64]][Math.max(0,son.accord)];
+    const m=acc[Math.floor(Math.random()*acc.length)]+24+(Math.random()<.3?12:0), f=440*Math.pow(2,(m-69)/12);
+    const g=C.createGain(); g.gain.value=0; g.gain.setTargetAtTime(.05*(1-prof*.6), n, .04); g.gain.setTargetAtTime(0, n+.25, 1.6);
+    let sortie=g; if(C.createStereoPanner){ const p=C.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,panX)); g.connect(p); sortie=p; }
+    sortie.connect(son.rev); sortie.connect(son.master);
+    [1,2.0,PHI*2].forEach((k,i)=>{ const o=C.createOscillator(); o.type='sine'; o.frequency.value=f*k; const og=C.createGain(); og.gain.value=[1,.25,.08][i];
+      o.connect(og); og.connect(g); o.start(n); o.stop(n+7); });
+  }
+  // …hypnotik… ouvre un mail. C'est un bouton et non un lien : le navigateur n'affiche plus l'adresse en bas à gauche,
+  // et l'adresse, assemblée ici en morceaux, n'est plus lisible par les robots qui ramassent les mails pour le spam.
+  document.getElementById('ecrire').addEventListener('click',e=>{ e.stopPropagation(); location.href='mail'+'to:'+['rom','hypnotik.info'].join('@'); });
+  // …hypnotik… et …silence… répondent aussi au survol, par la même note cristalline (dans l'accord du moment, au centre)
+  document.querySelectorAll('.marque').forEach(el=>el.addEventListener('pointerenter',e=>{ if(e.pointerType!=='touch') note(0,.15); }));
+  // ---------- La fée et ses paillettes ----------
+  // Une petite sphère de lumière, douce, remplace la flèche et sème des paillettes en bougeant.
+  // Au survol de …hypnotik… ou …silence…, un éclat : 34 grains partent du bord du mot vers l'extérieur
+  // (répartis à l'angle d'or, jamais sur les lettres), puis s'éteignent doucement, pouf.
+  // ===== RÉGLAGES DE LA FÉE ET DE L'ÉCLAT =====
+  const FEE={
+    taille:15,        // rayon de la sphère, en px
+    souffle:2.5,      // sa respiration : de combien elle gonfle et dégonfle (px) ; 0 = immobile
+    survol:13,         // de combien elle grossit au survol de …hypnotik… / …silence… (px)
+    lumiere:1,        // sa lumière : .6 = douce, 1 = comme maintenant, 1.4 = vive
+    pas:4,            // une paillette tous les N px parcourus : 4 = traîne dense, 12 = clairsemée
+    traine:1,         // durée de vie de la traîne : .6 = courte, 1 = comme maintenant, 1.6 = longue
+    scintille:8,      // paillettes par seconde quand elle ne bouge pas ; 0 = aucune
+    gravite:14,       // comment les paillettes retombent ; 0 = elles flottent, 30 = elles tombent vite
+    croix:.3,         // part des paillettes en petit éclat en croix : 0 = que des points, .6 = beaucoup de croix
+    eclat:55,         // nombre de paillettes de l'éclat au survol (34, 55, 89… : Fibonacci)
+    eclatForce:1.5,     // élan de l'éclat : .6 = s'ouvre peu, 1 = comme maintenant, 1.5 = s'ouvre grand
+    eclatVie:2        // durée de l'éclat : 1 ≈ 2 secondes
+  };
+  const souple=matchMedia('(hover:hover) and (pointer:fine)').matches;   // une vraie souris (pas le doigt)
+  const grains=[];
+  const fee={x:0,y:0,px:0,py:0,vue:false,reste:0,survol:0,cibleSurvol:0};
+  function seme(x,y,vx,vy,vie,taille){
+    if(grains.length>600) grains.shift();
+    grains.push({x,y,vx,vy,v:0,d:vie,t:taille,croix:Math.random()<FEE.croix,ph:Math.random()*6.28,teinte:Math.random()});
+  }
+  function eclat(el){
+    const b=el.getBoundingClientRect(), cx=b.left+b.width/2, cy=b.top+b.height/2, rx=b.width*.5, ry=b.height*.45, a0=Math.random()*6.28;
+    for(let i=0;i<FEE.eclat;i++){ const a=a0+i*GA, ca=Math.cos(a), sa=Math.sin(a), v=rnd(22,75)*FEE.eclatForce;
+      seme(cx+ca*rx, cy+sa*ry, ca*v*1.5, sa*v*.8, rnd(1.1,2.3)*FEE.eclatVie, rnd(.6,1.5)); }
+  }
+  if(souple){
+    document.documentElement.classList.add('fee');
+    addEventListener('pointermove',e=>{ if(e.pointerType==='touch') return;
+      fee.x=e.clientX; fee.y=e.clientY; if(!fee.vue){ fee.px=fee.x; fee.py=fee.y; fee.vue=true; } });
+    document.addEventListener('pointerout',e=>{ if(!e.relatedTarget) fee.vue=false; });
+    document.querySelectorAll('.marque').forEach(el=>{
+      el.addEventListener('pointerenter',e=>{ if(e.pointerType==='touch') return; eclat(el); fee.cibleSurvol=1; });
+      el.addEventListener('pointerleave',()=>{ fee.cibleSurvol=0; }); });
+  }
+  let pailTrace=false, pailZone=null;   // pailZone : le rectangle dessiné à l'image précédente, le seul qu'on efface
+  function dessineFee(t,dt){
+    // la traîne : une paillette tous les 7 px parcourus, qui dérive un peu à l'opposé du geste puis retombe doucement
+    if(fee.vue && dt>0){
+      const dx=fee.x-fee.px, dy=fee.y-fee.py; fee.reste+=Math.hypot(dx,dy);
+      const pas=Math.max(1,FEE.pas);
+      while(fee.reste>pas){ fee.reste-=pas; const k=Math.random();
+        seme(fee.px+dx*k+rnd(-2.5,2.5), fee.py+dy*k+rnd(-2.5,2.5), -dx/dt*.05+rnd(-12,12), -dy/dt*.05+rnd(-12,12), rnd(.6,1.4)*FEE.traine, rnd(.5,1.3)); }
+      if(Math.random()<dt*FEE.scintille) seme(fee.x+rnd(-6,6), fee.y+rnd(-6,6), rnd(-8,8), rnd(-8,4), rnd(.7,1.3)*FEE.traine, rnd(.4,1));   // immobile, elle scintille encore un peu
+      fee.px=fee.x; fee.py=fee.y;
+    }
+    fee.survol+=(fee.cibleSurvol-fee.survol)*(1-Math.pow(.02,dt));
+    for(let i=grains.length-1;i>=0;i--){ const g=grains[i]; g.v+=dt; if(g.v>=g.d){ grains.splice(i,1); continue; }
+      const fr=Math.pow(.2,dt); g.vx*=fr; g.vy=g.vy*fr+FEE.gravite*dt; g.x+=g.vx*dt; g.y+=g.vy*dt; }
+    if(!grains.length && !fee.vue && !pailTrace) return;                 // rien à dessiner : on ne touche à rien
+    const k=dprT; gp.setTransform(1,0,0,1,0,0); gp.globalCompositeOperation='source-over';
+    if(pailZone) gp.clearRect(pailZone[0],pailZone[1],pailZone[2]-pailZone[0],pailZone[3]-pailZone[1]); else gp.clearRect(0,0,pail.width,pail.height);
+    pailTrace=grains.length>0 || fee.vue; pailZone=null; if(!pailTrace) return;
+    { let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; const inclut=(x,y,m)=>{ x0=Math.min(x0,x-m); y0=Math.min(y0,y-m); x1=Math.max(x1,x+m); y1=Math.max(y1,y+m); };
+      grains.forEach(g=>inclut(g.x,g.y,g.t*4+3)); if(fee.vue) inclut(fee.x,fee.y,FEE.taille+Math.abs(FEE.souffle)+FEE.survol+3);
+      pailZone=[Math.floor(x0*k)-2,Math.floor(y0*k)-2,Math.ceil(x1*k)+2,Math.ceil(y1*k)+2]; }
+    gp.globalCompositeOperation='lighter';
+    grains.forEach(g=>{
+      const l=g.v/g.d, al=Math.min(1,l*10)*Math.pow(1-l,1.6)*(.5+.5*Math.sin(t*9+g.ph));   // naît vite, scintille, s'éteint lentement
+      if(al<.01) return;
+      const c=g.teinte<.68?'205,225,255':g.teinte<.88?'180,160,255':'255,255,255';
+      const x=g.x*k, y=g.y*k;
+      if(g.croix){ const L=g.t*3.4*k*(1-l*.5);                              // un petit éclat en croix
+        gp.strokeStyle=`rgba(${c},${(al*.8).toFixed(3)})`; gp.lineWidth=.6*k;
+        gp.beginPath(); gp.moveTo(x-L,y); gp.lineTo(x+L,y); gp.moveTo(x,y-L); gp.lineTo(x,y+L); gp.stroke(); }
+      gp.fillStyle=`rgba(${c},${al.toFixed(3)})`; gp.beginPath(); gp.arc(x,y,g.t*k*(1-l*.4),0,7); gp.fill();
+    });
+    if(fee.vue){                                                          // la fée : un rond de lumière, pas net, qui respire
+      const x=fee.x*k, y=fee.y*k, R=(FEE.taille+FEE.souffle*Math.sin(t*2.6)+fee.survol*FEE.survol)*k, L=FEE.lumiere, A=a=>Math.min(1,a*L).toFixed(3);
+      const g=gp.createRadialGradient(x,y,0,x,y,R);
+      g.addColorStop(0,`rgba(255,255,255,${A(.95)})`); g.addColorStop(.13,`rgba(228,240,255,${A(.8)})`);
+      g.addColorStop(.38,`rgba(143,176,232,${A(.26)})`); g.addColorStop(1,'rgba(95,140,255,0)');
+      gp.fillStyle=g; gp.beginPath(); gp.arc(x,y,R,0,7); gp.fill();
+    }
+  }
+  // ---------- Le final : le Soleil CentrAL ----------
+  // Au final, la grande sphère du visuel est le Soleil CentrAL. Son contour bat comme un cœur, lentement.
+  // Quand la fée passe dessus, un cercle de fumée part de son contour. Sous lui, un petit tourbillon appelle :
+  // un clic, et le texte (texte-defile.js) monte lentement, comme à la fin d'un film ; un reclic le referme.
+  // Tout cela n'existe qu'au final : avant, rien n'est calculé ni dessiné.
+  // ===== RÉGLAGES DU FINAL =====
+  const SOLEIL={
+    rayon:.212,       // rayon de la sphère, en part de la hauteur de l'image du final (pour que le battement tombe pile sur son contour)
+    decalageY:0       // si le contour ne tombe pas pile en hauteur : décale le centre, en part du rayon (+.02 = un peu plus bas)
+  };
+  const COEUR={
+    bpm:42,           // battements par minute : 42 = lent et paisible, 60 = cœur au repos
+    force:.6,         // lumière du battement sur le contour : .3 = à peine, .6 = comme ça, .9 = bien marqué
+    son:1,            // volume du battement : 0 = muet, .5 = discret, 1 = comme ça, 1.5 = plus présent
+    calage:0          // normalement inutile : en secondes, + = la lumière un peu plus tard (ex. .02), - = un peu plus tôt
+  };
+  const RONDS={
+    ecart:1.3,        // au moins N secondes entre deux cercles (la fée peut s'agiter, ça n'en fait pas 36 mille)
+    max:3,            // au plus N cercles en même temps
+    duree:3,          // durée de vie d'un cercle, en secondes
+    taille:1.5,       // jusqu'où il s'étend : 1.5 = deux fois et demie le rayon du Soleil
+    force:.6,         // sa lumière
+    son:.5            // son souffle : 0 = muet
+  };
+  const DEFILE={
+    vitesse:10,       // vitesse du texte, en px par seconde : 7 = très lent, 10 = comme ça, 16 = plus vif
+    impulsion:5,      // toutes les N secondes, le tourbillon fait « coucou, je suis là » : 0 = jamais
+    attente:1.5,      // secondes après l'arrivée au final avant que le tourbillon apparaisse
+    ecartHaut:18,     // espace (px) entre le bas du Soleil et la zone du texte
+    ecartBas:14,      // espace (px) entre la zone du texte et …silence…
+    mini:13           // taille minimale du texte (px) : en dessous, sur petit écran, les longues lignes passent à la ligne
+  };
+  const sfl=document.getElementById('souffle'), gs=sfl.getContext('2d'), fum=document.getElementById('fumee'), gf=fum.getContext('2d');
+  const defileEl=document.getElementById('defile'), defileTexte=document.getElementById('defileTexte'), aspir=document.getElementById('aspir');
+  const TEXTE=(window.TEXTE_DEFILE||'').replace(/^\s*\n|\n\s*$/g,'');
+  if(TEXTE) defileTexte.textContent=TEXTE;
+  let imgRatio=16/9;   // les proportions de l'image du final, lues dès qu'elle est chargée
+  { const m=css.getPropertyValue('--fond-final').match(/url\((['"]?)(.*?)\1\)/);
+    if(m){ const im=new Image(); im.onload=()=>{ if(im.naturalHeight) imgRatio=im.naturalWidth/im.naturalHeight; }; im.src=m[2]; } }
+  // les bouffées de fumée, toujours bleues (un cœur blanc, en s'éteignant sur le bleu, tournait au gris) : une jeune, claire, et une vieille, profonde
+  const bouffeeDe=(c0,c1,c2)=>{ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'), d=g.createRadialGradient(32,32,0,32,32,32);
+    d.addColorStop(0,c0); d.addColorStop(.38,c1); d.addColorStop(1,c2); g.fillStyle=d; g.fillRect(0,0,64,64); return c; };
+  const bouffeeJeune=bouffeeDe('rgba(160,208,255,1)','rgba(90,155,255,.5)','rgba(40,100,255,0)');   // jeune : lumineuse, elle s'ajoute à la lumière (comme au début, que tu aimais)
+  const bouffeeVieille=bouffeeDe('rgba(70,140,255,1)','rgba(40,110,255,.5)','rgba(20,80,255,0)');   // vieille : bleu profond, en lumière douce, elle teinte le fond sans jamais griser
+  const F={actif:false, depuis:0, ronds:[], dernierRond:-99, dedans:false, prochain:0, coups:[], touche:null, impIdx:-1, fumeeVue:false, tenu:false, appui:0, ignoreClic:false, vit:1,
+    etat:'repos', aspi:0, survol:false, rot:0, y:0, th:0, texteOp:0, cx:0, cy:0, R:0, zt:0, zh:0, cle:''};
+  function soleil(){   // où est la sphère à l'écran : centre et rayon, d'après l'image affichée en « cover »
+    const w=innerWidth, h=innerHeight, Hd=Math.max(h+2*marge,(w+2*marge)/imgRatio);
+    F.R=SOLEIL.rayon*Hd; F.cx=w/2+parX; F.cy=h/2+parY+SOLEIL.decalageY*F.R;
+  }
+  function zone(){     // la zone du texte : entre le bas du Soleil et …silence…, sans toucher ni l'un ni l'autre
+    const sb=bSon.getBoundingClientRect(); let haut=F.cy+F.R+DEFILE.ecartHaut; const bas=sb.top-DEFILE.ecartBas;
+    if(bas-haut<70) haut=Math.max(F.cy+F.R*.55, bas-120);   // écran très bas : la zone remonte un peu sur le bas du Soleil
+    F.zt=haut; F.zh=Math.max(40,bas-haut);
+  }
+  let ajuste='';
+  function ajusteTexte(){   // garde tes coupes de lignes ; si la plus longue dépasse l'écran, tout le bloc rapetisse un peu
+    const cle=innerWidth+'x'+innerHeight; if(ajuste===cle) return; ajuste=cle;
+    defileTexte.classList.remove('etroit'); defileTexte.style.fontSize=''; defileTexte.style.width='';
+    const base=parseFloat(getComputedStyle(defileTexte).fontSize)||19, maxW=innerWidth*.92, w=defileTexte.offsetWidth;
+    if(w>maxW){ const fs=base*maxW/w;
+      if(fs>=DEFILE.mini) defileTexte.style.fontSize=fs.toFixed(2)+'px';
+      else { defileTexte.style.fontSize=DEFILE.mini+'px'; defileTexte.classList.add('etroit'); defileTexte.style.width=maxW+'px'; } }
+    F.th=defileTexte.offsetHeight;
+  }
+  function etiquette(lit){ aspir.classList.toggle('lecture',lit); aspir.setAttribute('aria-pressed',lit?'true':'false'); aspir.setAttribute('aria-label',lit?'refermer le texte':'lire le texte'); }
+  // pendant la lecture : appuyer et tenir (clic ou doigt) ralentit le texte jusqu'à l'arrêter ; lâcher le fait repartir doucement.
+  // Un clic bref le referme, comme avant ; un appui tenu, lui, ne le referme pas.
+  aspir.addEventListener('pointerdown',e=>{ if(F.etat==='lecture' && e.button===0){ F.tenu=true; F.appui=performance.now(); } });
+  const lache=()=>{ if(F.tenu){ F.tenu=false; if(performance.now()-F.appui>280) F.ignoreClic=true; } };
+  aspir.addEventListener('pointerup',lache); aspir.addEventListener('pointercancel',lache); aspir.addEventListener('pointerleave',lache);
+  aspir.addEventListener('click',e=>{ e.stopPropagation();
+    if(F.ignoreClic){ F.ignoreClic=false; return; }
+    if(F.etat==='lecture'){ F.etat='ferme'; etiquette(false); }
+    else { ajusteTexte(); F.etat='lecture'; F.y=F.zh; F.vit=1; etiquette(true); } });
+  aspir.addEventListener('pointerenter',e=>{ if(e.pointerType==='touch') return; F.survol=true; fee.cibleSurvol=1; note(0,.1); });
+  aspir.addEventListener('pointerleave',()=>{ F.survol=false; fee.cibleSurvol=0; });
+  addEventListener('pointerdown',e=>{ if(e.pointerType!=='mouse' && F.actif) F.touche={x:e.clientX,y:e.clientY}; });   // au doigt : toucher le Soleil
+  function entendu(C,at){   // à quel moment (horloge de la page) un son posé à l'instant « at » (horloge du son) sort vraiment des haut-parleurs
+    try{ const ts=C.getOutputTimestamp&&C.getOutputTimestamp(); if(ts && ts.performanceTime>0) return ts.performanceTime+(at-ts.contextTime)*1000; }catch(e){}
+    return performance.now()+(at-C.currentTime+(C.outputLatency||C.baseLatency||0))*1000;
+  }
+  function battement(force,at){   // « boum… boum », très grave ; une octave au-dessus aide les petits haut-parleurs à le rendre
+    if(!son.ctx||!son.on||COEUR.son<=0) return; const C=son.ctx, n=at;
+    [[0,1],[.26,.6]].forEach(([d,k])=>[[1,1],[2,.45]].forEach(([h,kh])=>{ const o=C.createOscillator(), g=C.createGain(), a=.18*COEUR.son*force*k*kh;
+      o.type='sine'; o.frequency.setValueAtTime(64*h,n+d); o.frequency.exponentialRampToValueAtTime(38*h,n+d+.2);
+      g.gain.setValueAtTime(0,n+d); g.gain.linearRampToValueAtTime(a,n+d+.015); g.gain.exponentialRampToValueAtTime(.0001,n+d+.38);
+      o.connect(g); g.connect(son.master); o.start(n+d); o.stop(n+d+.45); }));
+  }
+  function souffleSon(){       // le « fffffchhhhhh » d'un cercle : un souffle aigu qui monte doucement (pas d'attaque, donc pas de « p »), puis descend et file
+    if(!son.ctx||!son.on||RONDS.son<=0||!son.bruitBuf) return; const C=son.ctx, n=C.currentTime;
+    const b=C.createBufferSource(), f=C.createBiquadFilter(), g=C.createGain(); b.buffer=son.bruitBuf; f.type='bandpass'; f.Q.value=.4;
+    f.frequency.setValueAtTime(5200,n); f.frequency.exponentialRampToValueAtTime(2700,n+.55); f.frequency.exponentialRampToValueAtTime(1300,n+2.8);
+    g.gain.setValueAtTime(0,n); g.gain.linearRampToValueAtTime(.085*RONDS.son,n+.38); g.gain.setTargetAtTime(0,n+.6,.8);
+    b.connect(f); f.connect(g); g.connect(son.master); g.connect(son.rev); b.start(n,Math.random()*.4); b.stop(n+3.5);
+  }
+  const hs=x=>{ const v=Math.sin(x)*43758.5453; return v-Math.floor(v); };   // un hasard fixe par bouffée : chacune garde son caractère
+  function lanceRond(t){ if(F.ronds.length>=RONDS.max || t-F.dernierRond<RONDS.ecart) return; F.ronds.push({t,g:Math.random()*100,sens:Math.random()<.5?-1:1}); F.dernierRond=t; souffleSon(); }
+  function dessineFinal(t,dt,fin){
+    if(fin<.9){                                   // hors du final : on range tout, et le calque ne garde presque aucune mémoire
+      if(F.actif){ F.actif=false; F.ronds.length=0; F.prochain=0; F.tenu=false; F.coups.length=0; F.etat='repos'; F.aspi=0; F.texteOp=0; etiquette(false);
+        aspir.style.display='none'; defileEl.style.opacity=0; sfl.width=sfl.height=1; fum.width=fum.height=1; }
+      return;
+    }
+    if(!F.actif){ F.actif=true; F.depuis=t; F.cle=''; }
+    const W=Math.round(innerWidth*dprT), H=Math.round(innerHeight*dprT);
+    if(sfl.width!==W||sfl.height!==H){ sfl.width=W; sfl.height=H; }
+    if(F.ronds.length){ if(fum.width!==W||fum.height!==H){ fum.width=W; fum.height=H; } gf.setTransform(1,0,0,1,0,0); gf.globalAlpha=1; gf.globalCompositeOperation='source-over'; gf.clearRect(0,0,W,H); gf.globalCompositeOperation='lighter'; F.fumeeVue=true; }
+    else if(F.fumeeVue){ fum.width=fum.height=1; F.fumeeVue=false; }   // plus de fumée : son calque est rendu
+    const k=dprT; soleil(); zone();
+    gs.setTransform(1,0,0,1,0,0); gs.globalAlpha=1; gs.globalCompositeOperation='source-over'; gs.clearRect(0,0,W,H); gs.globalCompositeOperation='lighter';
+    const cx=F.cx*k, cy=F.cy*k, R=F.R*k;
+    // 1) le battement : « boum… boum », puis le repos ; la lumière bleue vive gonfle sur le contour
+    const P=60/COEUR.bpm, env=x=>x<0?0:(1-Math.exp(-x/.008))*Math.exp(-x/.16);   // chaque halo est bref : c'est entre les battements qu'on sent la tranquillité
+    let x;   // le temps écoulé depuis le dernier « boum »
+    if(son.ctx && son.on && son.ctx.state==='running' && COEUR.son>0){
+      // avec le son, c'est le son qui mène : chaque « boum » est posé à l'avance sur l'horloge du son,
+      // et la lumière part à l'instant exact où il sort des haut-parleurs (le navigateur le dit) : ils ne peuvent plus se décaler
+      const C=son.ctx;
+      if(F.prochain<C.currentTime+.05) F.prochain=C.currentTime+.15;
+      while(F.prochain<C.currentTime+.35){ if(fin>.97){ battement(fin,F.prochain); F.coups.push(entendu(C,F.prochain)); } F.prochain+=P/VIT; }
+      const maint=performance.now()-COEUR.calage*1000; let dernier=-1e9;
+      for(let i=F.coups.length-1;i>=0;i--) if(F.coups[i]<=maint){ dernier=F.coups[i]; break; }
+      if(F.coups.length>8) F.coups.splice(0,F.coups.length-8);
+      x=(maint-dernier)/1000*VIT;
+    } else { x=t%P; F.prochain=0; F.coups.length=0; }   // sans le son, la lumière bat seule, à son rythme
+    const bat=Math.min(1,(env(x)+env(x-.26))/.85);   // « boum » et « boum » : deux halos de même force
+    const A=COEUR.force*bat*fin;
+    if(A>.003){ const g=gs.createRadialGradient(cx,cy,R*.95,cx,cy,R*1.55);   // la lumière culmine pile sur le bord, puis s'évanouit vers l'extérieur
+      g.addColorStop(0,'rgba(150,215,255,0)'); g.addColorStop(.09,`rgba(170,225,255,${Math.min(1,A).toFixed(3)})`);
+      g.addColorStop(.32,`rgba(95,175,255,${(A*.45).toFixed(3)})`); g.addColorStop(1,'rgba(80,140,255,0)');
+      gs.fillStyle=g; gs.beginPath(); gs.arc(cx,cy,R*1.55,0,7); gs.fill(); }
+    // 2) la fée entre sur le Soleil (ou un doigt le touche) : un cercle de fumée part du contour
+    const dedans=fee.vue && Math.hypot(fee.x-F.cx,fee.y-F.cy)<F.R;
+    if(dedans && !F.dedans && fin>.97) lanceRond(t);
+    F.dedans=dedans;
+    if(F.touche){ if(Math.hypot(F.touche.x-F.cx,F.touche.y-F.cy)<F.R) lanceRond(t); F.touche=null; }
+    for(let i=F.ronds.length-1;i>=0;i--){ const o=F.ronds[i], a=(t-o.t)/RONDS.duree; if(a>=1){ F.ronds.splice(i,1); continue; }
+      const e=1-Math.pow(1-a,3), w=R*(.07+.3*a), al=RONDS.force*Math.min(1,a*10)*Math.pow(1-a,1.5)*fin, sw=a*.4*o.sens;
+      for(let j=0;j<150;j++){   // 150 bouffées : chacune part à sa vitesse, tourne un peu dans son sens, enfle à sa façon — le cercle se défait en fumée
+        const v1=hs(j*1.7+o.g), v2=hs(j*3.1+o.g*1.3), v3=hs(j*5.3+o.g*.7);
+        const an=j/150*6.2832+sw*(v1<.5?1:-.6)+(v2-.5)*.08+o.g;
+        const nz=Math.sin(an*5+o.g)*.45+Math.sin(an*13+o.g*2)*.25+(v3-.5)*1.1;
+        const rr=R*(1+RONDS.taille*e*(.72+.56*v1))+w*nz*.8, s=w*(.65+.95*v2)*(1+a*.7);
+        const x=cx+Math.cos(an)*rr-s, y=cy+Math.sin(an)*rr-s, f=al*(.2+.8*v3);
+        if(hs(j*7.7+o.g)>Math.min(1,a*1.8)){ gs.globalAlpha=f*.42; gs.drawImage(bouffeeJeune,x,y,2*s,2*s); }          // jeune : de la lumière
+        else { gf.globalAlpha=Math.min(1,f*.9); gf.drawImage(bouffeeVieille,x,y,2*s,2*s); } }       // en vieillissant, une à une, elle devient bain bleu
+      gs.globalAlpha=1; gf.globalAlpha=1; }
+    // 3) le tourbillon qui aspire, et le texte qui défile
+    if(!TEXTE) return;
+    const pret=t-F.depuis>DEFILE.attente && fin>.97;
+    const cibleAspi=pret && F.etat==='repos' ? 1 : 0;
+    F.aspi+=(cibleAspi-F.aspi)*(1-Math.pow(cibleAspi?.3:.02,dt));
+    if(F.etat==='lecture'){ ajusteTexte();
+      F.vit+=((F.tenu?0:1)-F.vit)*(1-Math.pow(F.tenu?.02:.25,dt));   // s'arrête en ~1/3 s quand on tient, repart tout doucement quand on lâche
+      F.y-=DEFILE.vitesse*F.vit*dt; F.texteOp+=(1-F.texteOp)*(1-Math.pow(.05,dt));
+      if(F.y<-F.th){ F.etat='repos'; F.texteOp=0; etiquette(false); } }          // la dernière ligne est partie en haut : le tourbillon revient
+    else if(F.etat==='ferme'){ F.texteOp*=Math.pow(.01,dt); if(F.texteOp<.01){ F.texteOp=0; F.etat='repos'; } }
+    defileEl.style.top=F.zt.toFixed(1)+'px'; defileEl.style.height=F.zh.toFixed(1)+'px'; defileEl.style.opacity=F.texteOp.toFixed(3);
+    if(F.texteOp>0) defileTexte.style.transform=`translate(-50%,${F.y.toFixed(1)}px)`;
+    const vx=innerWidth/2, vy=F.zt+F.zh/2, RV=Math.max(14,Math.min(F.zh*.3,30));
+    if(pret || F.etat!=='repos'){   // la zone cliquable : le tourbillon au repos, toute la zone pendant la lecture (un clic sur le texte le referme)
+      const b=F.etat==='lecture' ? [innerWidth*.04,F.zt,innerWidth*.92,F.zh] : [vx-RV*1.4,vy-RV*1.4,RV*2.8,RV*2.8];
+      const cle=b.map(v=>v.toFixed(0)).join();
+      if(cle!==F.cle){ F.cle=cle; aspir.style.display='block'; aspir.style.left=b[0]+'px'; aspir.style.top=b[1]+'px'; aspir.style.width=b[2]+'px'; aspir.style.height=b[3]+'px'; } }
+    else if(F.cle){ F.cle=''; aspir.style.display='none'; }
+    if(F.aspi>.005){
+      const x0=vx*k, y0=vy*k, Rv=RV*k, a=F.aspi, vit=F.survol?1.9:1, souffle=1+.12*Math.sin(t*2.6);   // la même respiration que la fée
+      F.rot+=dt*.5*vit;
+      // « coucou, je suis là » : toutes les DEFILE.impulsion secondes, un élan de lumière, une onde, et quelques paillettes de la fée
+      const T0=t-F.depuis, ip=DEFILE.impulsion>0 ? T0%DEFILE.impulsion : 99, imp=ip<0?0:(1-Math.exp(-ip/.05))*Math.exp(-ip/.45)*1.25;
+      if(DEFILE.impulsion>0){ const id=Math.floor(T0/DEFILE.impulsion); if(id!==F.impIdx){ F.impIdx=id;
+        if(a>.6) for(let i=0;i<13;i++){ const an=i*GA+t, v=rnd(25,55); seme(vx+Math.cos(an)*RV*.8, vy+Math.sin(an)*RV*.7, Math.cos(an)*v, Math.sin(an)*v*.8-10, rnd(.9,1.6), rnd(.5,1.2)); } } }
+      if(ip<1.6){ gs.globalAlpha=a*.5*Math.exp(-ip/.5); gs.strokeStyle='rgb(190,220,255)'; gs.lineWidth=.9*k;   // l'onde qui part
+        gs.beginPath(); gs.arc(x0,y0,Rv*(1+ip*1.6),0,7); gs.stroke(); }
+      gs.fillStyle='rgb(200,225,255)';
+      for(let b=0;b<3;b++) for(let i=0;i<21;i++){   // trois bras de 21 grains qui s'enroulent vers le cœur
+        const f=1-((t*.22*vit+i/21+b*.37)%1), an=b*2.0944+F.rot+(1-f)*2.6, rr=Rv*f*souffle;
+        gs.globalAlpha=Math.min(1,a*Math.sin(Math.PI*f)*(F.survol?.6:.38)*(.6+.4*Math.sin(t*7+i+b*5))*(1+imp*1.6));
+        gs.beginPath(); gs.arc(x0+Math.cos(an)*rr,y0+Math.sin(an)*rr*.92,(.5+.9*f)*(1+imp*.5)*k,0,7); gs.fill(); }
+      const rc=(5+1.5*Math.sin(t*2.6)+(F.survol?2:0))*(1+imp*1.3)*k, g=gs.createRadialGradient(x0,y0,0,x0,y0,rc*3);   // son cœur : une petite lumière qui pulse
+      g.addColorStop(0,`rgba(240,248,255,${(.9*a).toFixed(3)})`); g.addColorStop(.25,`rgba(160,200,255,${(.35*a).toFixed(3)})`); g.addColorStop(1,'rgba(95,140,255,0)');
+      gs.globalAlpha=1; gs.fillStyle=g; gs.beginPath(); gs.arc(x0,y0,rc*3,0,7); gs.fill();
+      gs.globalAlpha=a*.18*(.6+.4*Math.sin(t*2.6)); gs.strokeStyle='rgb(160,200,255)'; gs.lineWidth=.8*k;   // un anneau très fin qui respire
+      gs.beginPath(); gs.arc(x0,y0,Rv*souffle*1.05,0,7); gs.stroke(); gs.globalAlpha=1;
+    }
+  }
+  // ===== ENTRÉE DES VOIX =====
+  // Au début, seuls le vrombissement (le bourdon grave) et le souffle. Les voix, les couches et la voix haute montent pendant le prologue.
+  // Les deux réglages se lisent comme la part du prologue déjà parcourue : 0 = tout au début, .5 = à mi-chemin, 1 = à l'arrivée sur le premier texte.
+  // Les notes cristallines (fée, formes, titres) sont là dès le départ.
+  const VOIX_DEBUT=.14;    // les voix commencent à monter ici (c'est ton réglage d'avant, -30 sur un recul de 35)
+  const VOIX_PLEINES=1;    // elles sont pleines ici (1 = juste à l'arrivée ; .7 = déjà pleines aux deux tiers du prologue)
+  function majSon(cur,fusion,passe,fin,t){
+    if(!son.ctx||!son.on) return; const n=son.ctx.currentTime;
+    const parcouru=DEBUT<0 ? 1-Math.min(1,Math.max(0,cur/DEBUT)) : 1;
+    const entree=ss(Math.min(VOIX_DEBUT,VOIX_PLEINES-.001), VOIX_PLEINES, parcouru); cur=Math.max(0,cur);
+    son.filtre.frequency.setTargetAtTime(lerp(260,2400,Math.pow(cur,1.4))*(1-passe*.85)+fin*180, n, .4);   // le son s'ouvre en profondeur
+    // accords qui glissent lentement les uns dans les autres : Rémaj9, Sim9, Solmaj7♯11, Lasus2
+    const nf=m=>440*Math.pow(2,(m-69)/12);
+    const accords=[[50,54,57,61,64],[47,50,54,57,61],[43,50,54,59,61],[45,52,57,59,64]];
+    const ia=Math.floor(t/13)%accords.length;
+    if(ia!==son.accord){ son.accord=ia; accords[ia].forEach((m,i)=>son.voix[i].forEach(o=>o.frequency.setTargetAtTime(nf(m+12), n, 1.8)));
+      son.haut.frequency.setTargetAtTime(nf(accords[ia][4]+24), n, 2.5); }
+    son.choeurG.gain.setTargetAtTime(((.55+cur*.45)*(1-passe*.9)+fin*.25)*entree, n, 1.5);
+    const centre=Math.max(ss(0,.92,cur), fin);
+    const ch=CHAOS.value;
+    son.couches.forEach(c=>c.p.pan.setTargetAtTime(Math.max(-1,Math.min(1,c.base*(1-centre)+(Math.random()-.5)*2*ch)), n, ch>.02?.25:.6));
+    son.voix.forEach(v=>v.forEach(o=>{ o.detune.setTargetAtTime((o.base||(o.base=o.detune.value))+(Math.random()-.5)*90*ch, n, .3); }));
+    son.couchesG.gain.setTargetAtTime((.5+cur*.5)*(1-passe*.4)*entree, n, 1.2);
+    son.hautG.gain.setTargetAtTime((.015+cur*.05+fusion*.05)*(1-passe)*entree, n, 2);
+    son.souffle.frequency.setTargetAtTime(lerp(500,1600,cur)*(1-passe*.6), n, .5);
+    son.coeurG.gain.setTargetAtTime(fusion*.22*(1-passe)+fin*.3, n, .8);
+  }
+
+  const audela=document.getElementById('audela'), hud=document.getElementById('hud'); let eveille=false;
+  const TRAJET=-ZC+10;
+  // ===== PROLOGUE =====
+  // À l'ouverture, on part d'un peu plus loin en arrière : la caméra glisse doucement, seule, sans qu'on touche à rien,
+  // la première phrase apparaît au loin et vient vers soi, puis tout se pose là où le voyage commence. Ensuite, rien ne change :
+  // le reste du chemin et tous ses rendez-vous (phrases, chaos, étoiles, cercle, son) restent calés comme avant.
+  // Le prologue est le tout début du chemin : on peut y revenir à la molette ; dès qu'on lâche, la caméra repart seule vers le premier titre.
+  const RECUL=35;          // de combien on part en arrière : 0 = pas de prologue, 24 = la phrase naît au loin, 40 = de très loin
+  const PROLOGUE=18;        // durée de la glissade, en secondes (elle démarre et se pose en douceur)
+  const OUVERTURE=.12;     // au plus loin, l'œil n'est ouvert que sur ce rayon (0 à 1) ; 1 = pas d'effet d'œil
+  const FILE=50;           // de combien la poussière file plus vite pendant l'arrivée ; 0 = pas d'effet
+  const DEBUT=-RECUL/TRAJET, PK=5/PROLOGUE, pro={v:0};
+  const AIMANT=.978;       // à partir d'ici (0 à 1 sur tout le voyage), le final vous happe doucement jusqu'au bout ; 1 = pas d'aimant
+  const paupiere=document.getElementById('paupiere'); let paupiereVue=false;
+  cible=DEBUT;
+  let cur=DEBUT, prev=performance.now(); const t0=prev; const tmpV=new THREE.Vector3(), tmpW=new THREE.Vector3();
+
+  // qualité : si l'appareil n'arrive pas à suivre (moins de ~45 images/s en moyenne), on baisse la finesse d'un cran
+  const qual={somme:0, n:0, depuis:0};
+  document.addEventListener('visibilitychange',()=>{ qual.somme=0; qual.n=0; qual.depuis=performance.now(); });
+  function surveille(now,brut){
+    if(now-t0<4000 || now-qual.depuis<1500) return;          // on laisse passer le démarrage et les retours d'onglet
+    qual.somme+=brut; qual.n++;
+    if(qual.n<90) return;
+    const moy=qual.somme/qual.n; qual.somme=0; qual.n=0;
+    if(tactile){
+      // appareil tactile qui tient à l'aise (55 images/s et plus) : on lui offre l'iris, une seule fois
+      if(!IRIS.essaye && moy<1000/55){ IRIS.essaye=true; poseIris(true); qual.depuis=now; return; }
+      // l'iris le fait peiner : on le recoupe (définitivement), avant de toucher à la finesse
+      if(IRIS.actif && moy>1000/45){ poseIris(false); qual.depuis=now; return; }
+    }
+    const PRMIN=Math.min(1,devicePixelRatio);                 // jamais sous un pixel réel : resterait net même sur un portable en économie d'énergie
+    if(moy>1000/45 && PR>PRMIN+.01){ PR=Math.max(PRMIN,PR*.8); r.setPixelRatio(PR); taille(); qual.depuis=now; }
+  }
+  let dernierSon=0;
+
+  function frame(now){
+    const brut=now-prev; surveille(now,brut);
+    const dt=Math.min(.05,brut/1000); prev=now; const t=(now-t0)/1000*VIT;
+    cible+=vel*dt*60; vel*=Math.pow(.945,dt*60);
+    // dans le prologue, un ressort doux ramène la caméra au départ du voyage (départ et arrivée sans à-coup)
+    if(cible<0){ pro.v+=(-PK*PK*cible-2*PK*pro.v)*dt; cible+=pro.v*dt; } else pro.v=0;
+    // tout au bout : passé AIMANT, on est happé doucement jusqu'au final (sauf si l'on recule) ; plus besoin de viser le dernier pixel
+    if(cible>AIMANT && cible<1 && vel>-.00005) cible+=(1-cible)*(1-Math.pow(.25,dt));
+    if(cible<DEBUT){ cible=DEBUT; vel=Math.max(0,vel); pro.v=Math.max(0,pro.v); } if(cible>1){ cible=1; vel=Math.min(0,vel); }
+    cur+=(cible-cur)*(1-Math.pow(.04,dt));
+    T.value=t; P.value=cur;
+
+    const avance=cur*TRAJET + Math.sin(t*.33)*.7;        // le monde vient vers la caméra, et respire
+    const prol=DEBUT<0 ? Math.min(1,Math.max(0,cur/DEBUT)) : 0;   // 1 = tout au début du prologue, 0 = arrivé au départ du voyage
+    // l'œil qui s'ouvre : un voile de la couleur du fond, ouvert au centre, qui s'écarte en arrivant
+    { const o=1-ss(0,1,prol); if(prol>.001){ const in_=lerp(OUVERTURE*100,150,o), out=in_+55;
+        paupiere.style.background=`radial-gradient(ellipse closest-side at 50% 50%, transparent ${in_.toFixed(1)}%, var(--vide) ${out.toFixed(1)}%)`;
+        paupiere.style.opacity=(.95*ss(0,.6,prol)).toFixed(3); if(!paupiereVue){ paupiere.style.display='block'; paupiereVue=true; } }
+      else if(paupiereVue){ paupiere.style.display='none'; paupiereVue=false; } }
+    monde.position.z=avance;
+    // la souris est suivie par un ressort amorti : départs et arrêts toujours doux
+    { const k=souris.dehors?RETOUR:4.5;
+      souris.vx+=((souris.tx-souris.x)*k*k-2*k*souris.vx)*dt; souris.x+=souris.vx*dt;
+      souris.vy+=((souris.ty-souris.y)*k*k-2*k*souris.vy)*dt; souris.y+=souris.vy*dt; }
+    // le regard reste contenu : le cercle ne quitte jamais le centre de beaucoup, et se recentre en approchant
+    const libre=REGARD*(1-ss(.6,.9,cur));
+    regard.yaw = -souris.x*2*libre;
+    regard.pitch = -souris.y*2*libre*.7;
+    eul.set(regard.pitch, regard.yaw, Math.sin(t*.13)*.015); cam.quaternion.setFromEuler(eul); cam.updateMatrixWorld();
+    // le chemin pivote vers le regard, avec retard : on voit passer les structures de profil, puis tout revient en face
+    axe.quaternion.slerp(cam.quaternion, 1-Math.pow(.35,dt));
+    // centre de la spirale du fond : là où va le chemin
+    fwd.set(0,0,-1).applyQuaternion(axe.quaternion); pt.copy(cam.position).addScaledVector(fwd,60).project(cam);
+    { let cx=pt.x*ASP.value*.5, cy=pt.y*.5; if(pt.z>1){ const l=Math.hypot(cx,cy)||1; cx=-cx/l*3; cy=-cy/l*3; } FU.cen.value.set(cx,cy); }
+    // parallaxe : le fond (et le grand visuel derrière la porte) glisse vers là où va le chemin, comme les formes au loin
+    { let fx=0, fy=0; if(pt.z<1){ fx=pt.x*innerWidth/2*SUIVI; fy=-pt.y*innerHeight/2*SUIVI; }
+      fx=Math.max(-marge,Math.min(marge,fx)); fy=Math.max(-marge,Math.min(marge,fy)); parX=fx; parY=fy;
+      fondEl.style.transform=porteImg.style.transform=`translate(${fx.toFixed(1)}px,${fy.toFixed(1)}px)`; }
+    monde.rotation.z=t*.018 + cur*Math.PI*1.618;        // tout s'enroule
+
+    const fusion=ss(.62,.92,cur), passe=ss(.955,.985,cur);
+    const chaos=ss(.45,.51,cur)*(1-ss(.55,.62,cur));
+    CHAOS.value=chaos*(.85+.15*Math.sin(t*5.1));
+    NAIS.value=ss(.5,.68,cur); etoiles.material.uniforms.gain.value=1-passe;
+    structs.forEach(o=>{
+      const f=ss(o.delai*.35,o.delai*.35+.65,fusion), ff=f*f;
+      const rr=o.r0*Math.pow(1-ff,1.4), a=o.a0+ff*Math.PI*2.4, z=lerp(o.z0,ZC,ff);   // aspiré en spirale
+      o.m.position.set(Math.cos(a)*rr, Math.sin(a)*rr, z);
+      o.m.scale.setScalar(Math.max(.001,o.s*(1-f*.85)));
+      const kr=dt*VIT*(1+f*10); o.m.rotation.x+=o.rv.x*kr; o.m.rotation.y+=o.rv.y*kr; o.m.rotation.z+=o.rv.z*kr;
+      const dist=8-(z+avance);
+      let gr=ss(150,55,dist)*ss(-3,2,dist);              // pousse en entrant dans le champ, se défait en sortant
+      gr*=.86+.14*Math.sin(t*.3+o.ph);
+      const u=o.m.material.uniforms; u.grow.value=Math.max(gr,f); u.gain.value=(o.geant?.7:1)*(1-f*.5)*(1-passe);
+      o.m.visible = u.grow.value>.002 && u.gain.value>.001;   // ce qui est encore trop loin n'est pas dessiné du tout
+    });
+
+    // nuées
+    // le rayon de picking : le regard réveille ce qu'il touche
+    const actif = now - souris.vu < 2500;
+    const mx=souris.tx*2, my=-souris.ty*2, th=Math.tan(cam.fov*Math.PI/360);
+    structs.forEach(o=>{
+      let cible=0;
+      if(actif && !o.geant){
+        o.m.getWorldPosition(tmpV); const d=cam.position.distanceTo(tmpV); tmpV.project(cam);
+        if(tmpV.z<1 && d>3 && d<70){ const rad=(o.m.scale.x*1.2)/(d*th); const dx=(tmpV.x-mx)*ASP.value, dy=tmpV.y-my;
+          if(dx*dx+dy*dy < rad*rad) cible=1; }
+        if(cible && !o.touche){ note(tmpV.x, Math.min(1,d/70)); }
+        o.touche=!!cible;
+      }
+      o.ev=(o.ev||0) + (cible-(o.ev||0))*(cible? 1-Math.pow(.02,dt) : 1-Math.pow(.6,dt));
+      const u=o.m.material.uniforms; u.eveil.value=o.ev;
+      o.nuee.material.opacity=o.nueeOp*.8*(1+o.ev*1.2)*(1-CHAOS.value*.75)*u.grow.value*u.gain.value*(.8+.2*Math.sin(t*.4+o.ph));
+    });
+
+    // phrases : elles se dévoilent en approchant, l'espace autour se dégage
+    const intro=ss(.5,3.4,t/VIT); let foc=0;
+    if(traces){ ctxs.forEach(g=>{ g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,toiles[0].width,toiles[0].height); }); traces=false; }
+    phrases.forEach((ph,pi)=>{
+      const dist=8-(ph.z+avance);
+      let vis=ss(30,14,dist)*ss(1.8,5,dist); if(pi===0) vis*=intro;
+      if(vis>.001 && ph.niveaux){
+        ph.pivot.getWorldPosition(tmpV); tmpW.copy(tmpV).applyMatrix4(cam.matrixWorldInverse); const d=-tmpW.z;
+        tmpV.project(cam);
+        const X=(tmpV.x+1)/2*innerWidth*dprT, Y=(1-tmpV.y)/2*innerHeight*dprT;
+        const s=.00483*innerHeight/(2*Math.max(d,.1)*th);           // 100 px de police = .483 unité du monde
+        const besoin=s*dprT/ph.S;                                    // échelle voulue par rapport au grand dessin
+        const k=besoin>=1?0:Math.min(ph.niveaux.length-1, Math.floor(Math.log2(1/besoin)));
+        const im=ph.niveaux[k], sc=besoin*ph.niveaux[0].width/im.width, rot=Math.sin(t*.2+pi)*.012;
+        ctxs.forEach((g,ci)=>{ if(ci===0 && !IRIS.actif) return;   // calque flou : seulement si l'iris est actif
+          g.setTransform(1,0,0,1,0,0); g.globalAlpha=vis; g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
+          g.translate(X,Y); g.rotate(rot); g.scale(sc,sc); g.drawImage(im,-im.width/2,-im.height/2); });
+        traces=true;
+      }
+      foc=Math.max(foc,vis);
+    });
+
+    // la porte : le grand visuel n'existe qu'à l'intérieur du cercle ; on le traverse, il prend tout l'écran
+    const ouvre=ss(.72,.9,cur);
+    if(ouvre<=0){ porte.style.visibility='hidden'; }
+    else{
+      porte.style.visibility='visible'; porte.style.opacity=ouvre.toFixed(3);
+      anneau.getWorldPosition(tmpV); tmpW.copy(tmpV).applyMatrix4(cam.matrixWorldInverse); const d=-tmpW.z;
+      if(d<.5){ porte.style.clipPath='none'; }
+      else{
+        tmpV.project(cam);
+        const X=(tmpV.x+1)/2*innerWidth, Y=(1-tmpV.y)/2*innerHeight, R=RPORTE*innerHeight/(2*d*th);
+        porte.style.clipPath=`circle(${R.toFixed(1)}px at ${X.toFixed(1)}px ${Y.toFixed(1)}px)`;
+      }
+    }
+    FOCUS.value=foc;
+
+    // éclairs lents
+    eclairs.forEach(e=>{
+      e.vie+=dt*VIT;
+      if(e.vie<0) return;
+      if(!e.m || e.vie>e.duree){ naitEclair(e, ss(.66,.93,cur), avance); e.vie=-rnd(2,6); return; }
+      const k=e.vie/e.duree;
+      e.mat.uniforms.grow.value=ss(0,.45,k);
+      e.mat.uniforms.gain.value=ss(0,.08,k)*(1-ss(.55,1,k))*(1-ss(.955,.985,cur));
+    });
+    brins.rotation.z=t*.03; vie.rotation.z=-t*.012;
+    { const a=vg.attributes.position.array, v=dt*VIT*(5+Math.max(0,cur)*4+prol*FILE);
+      for(let i=0;i<NV;i++){ let z=a[i*3+2]+v; if(z>10) z-=230; a[i*3+2]=z; } vg.attributes.position.needsUpdate=true; }
+
+    const lum=ss(.66,.93,cur)*(1-passe);
+    const cu=coeur.material.uniforms; cu.grow.value=Math.max(ss(.5,.88,cur),.02); cu.gain.value=lum*.7+.1*(1-passe);
+    coeur.rotation.y=t*.08+cur*1.4; coeur.rotation.x=t*.05;
+    anneauU.lum.value=lum; anneau.rotation.z=-t*.05;
+    noir.material.opacity=ss(.72,.9,cur)*(1-passe);
+    const a=dg.attributes.position.array, v=dt*VIT*(1.4+fusion*6+prol*FILE*.3)*(1-passe*.7), cs=Math.cos(dt*.05*VIT), sn=Math.sin(dt*.05*VIT);
+    for(let i=0;i<ND;i++){ let x=a[i*3], y=a[i*3+1], z=a[i*3+2]+v*dv[i];
+      a[i*3]=x*cs-y*sn; a[i*3+1]=x*sn+y*cs;                // la poussière aussi tourne
+      if(z>8) z-=68; a[i*3+2]=z; }
+    dg.attributes.position.needsUpdate=true;
+
+    const fin=ss(.975,.995,cur);   // le final est entier un peu avant le bout du bout
+    FU.fin.value=fin;
+    aMat.uniforms.grow.value=fin; aMat.uniforms.gain.value=fin*(.45+Math.sin(t*.5)*.15);
+    audelaS.rotation.z=t*.02; audelaS.visible=fin>0;
+    audela.style.opacity=fin.toFixed(3);
+    // …hypnotik… et …silence… s'éclairent dès le premier pas (ou dès que le son est allumé)
+    { const e=cur>.002 || son.on; if(e!==eveille){ eveille=e; hud.classList.toggle('eveil',e); } }
+
+    // le son se règle 10 fois par seconde (ses transitions durent de .25 à 2.5 s : inutile de le faire 60 fois)
+    if(now-dernierSon>100){ dernierSon=now; majSon(cur, fusion, passe, fin, t); }
+    dessineFee(t,dt);
+    dessineFinal(t,dt,fin);
+
+    // proche, net
+    cam.layers.set(0); PASS.value=0; r.setRenderTarget(rtMain); r.clear(); r.render(scene,cam);
+    // lointain, puis flouté
+    cam.layers.set(1); PASS.value=1; r.setRenderTarget(rtFar); r.clear(); r.render(scene,cam);
+    floute(rtFar, rtFar2, rtFar.width, rtFar.height, 1.6);
+    // glow : seulement ce qui est déjà lumière
+    passe2(seuil, rtMain, rtB1); floute(rtB1, rtB2, rtB1.width, rtB1.height, 1.8);
+    // composition sur le fond d'éther
+    r.setRenderTarget(rtFumee); r.clear(); r.render(fond,fcam);
+    passe2(flou, rtFumee, rtScene, ()=>flou.uniforms.d.value.set(0,0));   // la fumée, agrandie, au fond de l'image
+    compo.uniforms.tFar.value=rtFar.texture; compo.uniforms.tMain.value=rtMain.texture; compo.uniforms.tGlow.value=rtB1.texture;
+    quad.material=compo; r.render(qs,qc);
+    // iris : une copie floutée en demi-taille, mêlée à l'image nette selon l'ellipse ; puis l'aberration, à l'écran
+    const iris=IRIS.actif;
+    if(iris){
+      passe2(flou, rtScene, rtI1, ()=>flou.uniforms.d.value.set(0,0));
+      floute(rtI1, rtI2, rtI1.width, rtI1.height, IRIS.flou*r.getPixelRatio()/7.3);
+    }
+    passe2(irisM, rtScene, null, ()=>{ irisM.uniforms.tFlou.value=(iris?rtI1:rtScene).texture; });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
