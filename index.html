@@ -27,7 +27,7 @@
   --hud-taille:17px;
   --hud-lettres:-.047em;                   /* resserré comme les phrases ; .42em = l'ancien très espacé */
   --hud-couleur:#3f4f80;                   /* au départ : à peine visible */
-  --hud-eveil:#8fb0e8;                     /* dès le premier pas (ou le son allumé) */
+  --hud-eveil:#8fb0e8;                     /* dès le premier pas ; à l'œil, ils redeviennent discrets */
   --hud-survol:1.5;                        /* au survol : 1 = rien, 1.2 = un tout petit peu plus lumineux */
   /* phrases du voyage */
   --phrase-interligne:.92;                 /* espace entre 2 lignes : 1.25 = normal, .9 = serré */
@@ -127,7 +127,7 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:def
 .aspir:focus-visible{outline:1px solid var(--hud-eveil);outline-offset:4px}
 .audela{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;
   padding-left:max(16px, env(safe-area-inset-left,0px));padding-right:max(16px, env(safe-area-inset-right,0px))}
-.audela p{margin:0;text-align:center;font-style:italic;font-weight:var(--graisse);font-size:var(--final-taille);line-height:var(--final-interligne);letter-spacing:var(--final-lettres);color:var(--coeur);text-wrap:balance;transform:translateX(var(--final-decalage))}
+.audela p{margin:0;text-align:center;white-space:nowrap;font-style:italic;font-weight:var(--graisse);font-size:var(--final-taille);line-height:var(--final-interligne);letter-spacing:var(--final-lettres);color:var(--coeur);transform:translateX(var(--final-decalage))}
 </style>
 </head>
 <body>
@@ -166,6 +166,12 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:def
   const lerp=(a,b,t)=>a+(b-a)*t;
 
   const canvas=document.getElementById('c');
+  // la phrase finale garde ses trois lignes : sur un écran étroit (téléphone en hauteur), elle rapetisse au lieu de se casser en neuf
+  { const pf=document.querySelector('#audela p'); let cle='';
+    const ajustePhrase=()=>{ const k=innerWidth+'x'+innerHeight; if(k===cle) return; cle=k;
+      pf.style.fontSize=''; const base=parseFloat(getComputedStyle(pf).fontSize)||57, maxW=innerWidth*.92, w=pf.offsetWidth;
+      if(w>maxW) pf.style.fontSize=(base*maxW/w).toFixed(2)+'px'; };
+    ajustePhrase(); addEventListener('resize',ajustePhrase); document.fonts.ready.then(()=>{ cle=''; ajustePhrase(); }); }
   // sans WebGL (vieux appareil, script bloqué) : on montre directement le grand visuel et la phrase finale
   function sansGL(){ const p=document.getElementById('porte'); p.style.visibility='visible'; p.style.opacity=1;
     document.getElementById('audela').style.opacity=1; document.getElementById('hud').classList.add('eveil'); canvas.style.display='none'; }
@@ -876,9 +882,9 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:def
       const maint=performance.now()-COEUR.calage*1000; let dernier=-1e9;
       for(let i=F.coups.length-1;i>=0;i--) if(F.coups[i]<=maint){ dernier=F.coups[i]; break; }
       if(F.coups.length>8) F.coups.splice(0,F.coups.length-8);
-      x=(maint-dernier)/1000*VIT;
-    } else { x=t%P; F.prochain=0; F.coups.length=0; }   // sans le son, la lumière bat seule, à son rythme
-    const bat=Math.min(1,(env(x)+env(x-.26))/.85);   // « boum » et « boum » : deux halos de même force
+      x=(maint-dernier)/1000;   // en secondes réelles, comme le son : chaque halo tombe avec son « boum », en mode calme aussi
+    } else { x=(performance.now()/1000)%(P/VIT); F.prochain=0; F.coups.length=0; }   // sans le son, la lumière bat seule, au même rythme
+    const bat=Math.max(env(x),env(x-.26))/.85;   // « boum » et « boum » : deux halos de même force ; le 2e ne s'ajoute pas à la traîne du 1er
     const A=COEUR.force*bat*fin;
     if(A>.003){ const g=gs.createRadialGradient(cx,cy,R*.95,cx,cy,R*1.55);   // la lumière culmine pile sur le bord, puis s'évanouit vers l'extérieur
       g.addColorStop(0,'rgba(150,215,255,0)'); g.addColorStop(.09,`rgba(170,225,255,${Math.min(1,A).toFixed(3)})`);
@@ -1144,8 +1150,8 @@ canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:def
     aMat.uniforms.grow.value=fin; aMat.uniforms.gain.value=fin*(.45+Math.sin(t*.5)*.15);
     audelaS.rotation.z=t*.02; audelaS.visible=fin>0;
     audela.style.opacity=fin.toFixed(3);
-    // …hypnotik… et …silence… s'éclairent dès le premier pas (ou dès que le son est allumé)
-    { const e=cur>.002 || son.on; if(e!==eveille){ eveille=e; hud.classList.toggle('eveil',e); } }
+    // …hypnotik… et …silence… s'éclairent dès le premier pas, et reprennent leur couleur basse quand on revient à l'œil
+    { const e=cur>.002; if(e!==eveille){ eveille=e; hud.classList.toggle('eveil',e); } }
 
     // le son se règle 10 fois par seconde (ses transitions durent de .25 à 2.5 s : inutile de le faire 60 fois)
     if(now-dernierSon>100){ dernierSon=now; majSon(cur, fusion, passe, fin, t); }
